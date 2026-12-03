@@ -1,5 +1,6 @@
 """
-TrojanWhisper (IEEE Access 2026, DOI 10.1109/ACCESS.2026.3663556) - Llama 3.1 only.
+TrustRTL implementation of the TrojanWhisper paper (IEEE Access 2026,
+DOI 10.1109/ACCESS.2026.3663556) - Llama 3.1 only.
 
 Every value in this file is copied from the paper. The section/table that each
 value comes from is written next to it. Anything that is NOT from the paper is

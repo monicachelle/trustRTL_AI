@@ -1,5 +1,5 @@
 """
-TrojanWhisper - interactive Hardware Trojan analyser (Llama 3.1).
+TrustRTL - interactive Hardware Trojan analyser (Llama 3.1).
 
 You give it Verilog code; it runs the paper's LLM HT Detection Engine (Section III-C:
 Prompt 4 + the Listing 10 signatures, Table 4 settings) and prints a detailed report:
@@ -87,7 +87,7 @@ def build_report(code: str, source: str, result, parsed, err, enhanced: bool = F
     summary = (parsed or {}).get("summary") or {}
     fmt_state = (parsed or {}).get("_format")
     gtinfo = report.ground_truth_for(code)
-    out = [LINE, " TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT".center(W), LINE, "",
+    out = [LINE, " TRUSTRTL  -  HARDWARE TROJAN DETECTION REPORT".center(W), LINE, "",
            " 1. ANALYSIS SETUP", SUB]
     out += _wrap("Input", f"{source}  ({len(file_lines)} lines of Verilog)")
     if gtinfo:
@@ -298,7 +298,7 @@ def main():
         return
     who = (f"ensemble: {config.ENSEMBLE_JUDGE} decides, {config.ENSEMBLE_LOCATOR} locates" if args.ensemble
            else f"model: {config.MODEL_NAME}")
-    print(f"TrojanWhisper - Hardware Trojan detector ({who}, paper Prompt 4)")
+    print(f"TrustRTL - Hardware Trojan detector ({who}, paper Prompt 4)")
     while True:
         code, source = read_input_interactively()
         analyse(client, code, source, save=True, enhanced=args.enhanced, ens=args.ensemble)

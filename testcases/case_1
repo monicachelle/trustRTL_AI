@@ -1,5 +1,5 @@
-(.venv) PS C:\Monica\Year2\EvenSem\trojanwhisper_llama31\trojanwhisper> python analyze.py --ensemble
-TrojanWhisper - Hardware Trojan detector (ensemble: qwen2.5-coder:7b decides, llama3.1:8b locates, paper Prompt 4)
+(.venv) PS C:\Monica\Year2\EvenSem\GAPE\trustrtl_ai\trustrtl> python analyze.py --ensemble
+TrustRTL - Hardware Trojan detector (ensemble: qwen2.5-coder:7b decides, llama3.1:8b locates, paper Prompt 4)
 
 Give the Verilog code to analyse:
   - type a path to a .v file and press Enter, OR
@@ -25,7 +25,7 @@ END
 Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
    judge says NO TROJAN - done.
 ==============================================================================
-              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+                  TRUSTRTL  -  HARDWARE TROJAN DETECTION REPORT
 ==============================================================================
 
  1. ANALYSIS SETUP

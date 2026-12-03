@@ -108,10 +108,10 @@ def main():
     model = rows[0]["res"].get("model_returned") or config.MODEL_NAME
     is_70b = "70b" in str(model).lower()
 
-    h = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>TrojanWhisper benchmark report</title>"
+    h = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>TrustRTL benchmark report</title>"
          f"<style>{CSS}</style></head><body>",
-         "<h1>TrojanWhisper &mdash; Hardware Trojan Detection Benchmark Report</h1>",
-         "<p class='sub'>Implementation of Faruque, Jamieson, Patooghy &amp; Badawy, <i>TrojanWhisper: Evaluating "
+         "<h1>TrustRTL &mdash; Hardware Trojan Detection Benchmark Report</h1>",
+         "<p class='sub'>Based on Faruque, Jamieson, Patooghy &amp; Badawy, <i>TrojanWhisper: Evaluating "
          "Pre-Trained LLMs to Detect and Localize Hardware Trojans</i>, IEEE Access 14 (2026), "
          "DOI 10.1109/ACCESS.2026.3663556 &mdash; single-model (Llama 3.1) reproduction.</p>",
          "<h2>1. Experimental setup</h2><table class='kv'>",

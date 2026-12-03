@@ -1,9 +1,9 @@
-# TrojanWhisper
+# TrustRTL
 
-TrojanWhisper is a Python tool for analyzing Verilog RTL for potential hardware
-Trojans. It implements the LLM-based detection workflow described in
+TrustRTL is a Python tool for analyzing Verilog RTL for potential hardware
+Trojans. Its detection workflow is based on the research paper
 “TrojanWhisper: Evaluating Pre-Trained LLMs to Detect and Localize Hardware
-Trojans,” and can also run benchmark and accuracy evaluations.
+Trojans.” TrustRTL also provides benchmark and accuracy evaluations.
 
 The default configuration uses Llama 3.1 through Ollama. You can also configure
 an OpenAI-compatible provider or Groq. The paper's original Groq model endpoint

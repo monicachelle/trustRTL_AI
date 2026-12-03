@@ -1,7 +1,7 @@
 Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
    judge says TROJAN - step 2: llama3.1:8b locates the lines ...
 ==============================================================================
-              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+                  TRUSTRTL  -  HARDWARE TROJAN DETECTION REPORT
 ==============================================================================
 
  1. ANALYSIS SETUP

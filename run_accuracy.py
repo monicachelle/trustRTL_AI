@@ -225,7 +225,7 @@ def main():
            "th{background:#f6f8fa}.ok{color:#116329;font-weight:600}.bad{color:#a40e26;font-weight:600}"
            ".big{font-size:18px;background:#f6f8fa;border-left:4px solid #0969da;padding:12px 16px}pre{background:#f6f8fa;padding:8px;font-size:12.5px;white-space:pre-wrap}")
     h = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>Accuracy test</title><style>{css}</style></head><body>",
-         "<h1>TrojanWhisper &mdash; accuracy test</h1>",
+         "<h1>TrustRTL &mdash; accuracy test</h1>",
          f"<p>Model <b>{E(model_name)}</b>, enhanced mode, {datetime.now():%d %b %Y %H:%M}. "
          f"{len(rows)} files with known answers: {total['inf_n']} containing a Trojan, {total['clean_n']} clean.</p>",
          f"<p class='big'>{E(statement)}<br>" + "<br>".join(E(c_) for c_ in cum_lines) + "</p>",

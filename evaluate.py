@@ -69,7 +69,7 @@ def main():
     rows = {c: metrics.aggregate([e for e in evs if e.category == c]) for c in ("HT1", "HT2", "HT3")}
     rows["Aggregate"] = metrics.aggregate(evs)
     paper = PAPER[args.scenario]
-    md = [f"# TrojanWhisper - Llama 3.1 - {args.scenario}", ""]
+    md = [f"# TrustRTL evaluation - Llama 3.1 - {args.scenario}", ""]
     if missing:
         md += [f"**Missing / excluded designs:** {', '.join(missing)} (k shrinks accordingly)", ""]
 
