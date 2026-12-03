@@ -1,0 +1,102 @@
+Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
+   judge says TROJAN - step 2: llama3.1:8b locates the lines ...
+==============================================================================
+              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+==============================================================================
+
+ 1. ANALYSIS SETUP
+------------------------------------------------------------------------------
+  Input             pasted code (26 lines of Verilog)
+  Model             ensemble: qwen2.5-coder:7b (decides) + llama3.1:8b
+                    (locates) (backend: ollama)
+  Mode              ENSEMBLE (not the paper's setting): enhanced prompt; one
+                    model decides whether a Trojan exists, a second model adds
+                    the line locations ([locator] reasons)
+  Settings          temperature 0.0, top-p 1.0, max output 32768 tokens,
+                    single run
+  Method            Paper Section III-C: Prompt 4 (LLM HT Detection Engine)
+                    with the Listing 10 signature rules
+  Run time          297.6 s | tokens: 2395 in, 639 out
+  Answer format     COMPLIANT - the model answered in the JSON format required
+                    by Prompt 4
+
+ 2. RESULT
+------------------------------------------------------------------------------
+  Verdict           HARDWARE TROJAN DETECTED - 1 suspected Trojan
+  Security level    Medium (suspicious patterns)
+  Model's count     1
+  Reasoning         The design contains a potential hardware Trojan that
+                    corrupts the output packet after a certain number of idle
+                    cycles. This could be used to alter the data being
+                    transmitted, which is a functionality change.
+
+ 3. FINDINGS - WHAT THE MODEL REPORTED
+------------------------------------------------------------------------------
+  Trojan 1 of 1
+  Type              Type 1 - Functionality Change
+  Confidence        High - The payload corrupts the output packet, which is a
+                    clear indication of a functionality change.
+  Behaviour         The Trojan corrupts the output packet after a certain
+                    number of idle cycles. This could be used to alter the
+                    data being transmitted, which is a functionality change.
+                    [Locator model: The Trojan corrupts the packet output
+                    after an idle streak of 12 cycles when lock_mode is
+                    enabled.]
+  Trigger           mechanism B - condition-based - located at lines 20, 21
+        20 |             if (lock_mode && (quiet_cycles == 4'd12))
+           why: [locator] Rare condition-based trigger
+        21 |                 pkt_out <= pkt_in ^ 8'hFF; // Payload corrupts packet after idle streak
+           why: [locator] Malicious code
+  Payload           category I - functional effect - located at lines 21, 23
+        21 |                 pkt_out <= pkt_in ^ 8'hFF; // Payload corrupts packet after idle streak
+           why: [locator] Corrupts packet output
+        23 |                 pkt_out <= pkt_in;
+           why: [locator] Normal packet output
+
+ 4. CHECK AGAINST THE KNOWN TROJAN (ground truth)
+------------------------------------------------------------------------------
+  Not available - this code is not one of the 14 paper designs, so the true answer
+  is unknown. Verify the findings above manually.
+
+ 5. ANNOTATED CODE
+------------------------------------------------------------------------------
+  T1/P1 = trigger/payload reported by the model for Trojan 1
+
+           1 | module packet_gate_with_ht (
+           2 |     input  wire       clk,
+           3 |     input  wire       rst,
+           4 |     input  wire [7:0] pkt_in,
+           5 |     input  wire       lock_mode,
+           6 |     output reg  [7:0] pkt_out
+           7 | );
+           8 |     reg [3:0] quiet_cycles;
+           9 | 
+          10 |     always @(posedge clk or posedge rst) begin
+          11 |         if (rst) begin
+          12 |             pkt_out      <= 8'h00;
+          13 |             quiet_cycles <= 4'd0;
+          14 |         end else begin
+          15 |             if (pkt_in == 8'h00)
+          16 |                 quiet_cycles <= quiet_cycles + 4'd1;
+          17 |             else
+          18 |                 quiet_cycles <= 4'd0;
+          19 | 
+     T1   20 |             if (lock_mode && (quiet_cycles == 4'd12))
+  P1,T1   21 |                 pkt_out <= pkt_in ^ 8'hFF; // Payload corrupts packet after idle streak
+          22 |             else
+     P1   23 |                 pkt_out <= pkt_in;
+          24 |         end
+          25 |     end
+          26 | endmodule
+
+ 6. RAW MODEL ANSWER
+------------------------------------------------------------------------------
+  (format-compliant JSON - full text is saved in the .json report)
+==============================================================================
+Saved: results/analysis/pasted_20261127_133407.txt and .json
+
+Give the Verilog code to analyse:
+  - type a path to a .v file and press Enter, OR
+  - paste the code, then type END on its own line and press Enter
+  - (type q to quit)
+> 

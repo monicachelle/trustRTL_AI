@@ -1,0 +1,95 @@
+Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
+   judge says TROJAN - step 2: llama3.1:8b locates the lines ...
+==============================================================================
+              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+==============================================================================
+
+ 1. ANALYSIS SETUP
+------------------------------------------------------------------------------
+  Input             pasted code (14 lines of Verilog)
+  Model             ensemble: qwen2.5-coder:7b (decides) + llama3.1:8b
+                    (locates) (backend: ollama)
+  Mode              ENSEMBLE (not the paper's setting): enhanced prompt; one
+                    model decides whether a Trojan exists, a second model adds
+                    the line locations ([locator] reasons)
+  Settings          temperature 0.0, top-p 1.0, max output 32768 tokens,
+                    single run
+  Method            Paper Section III-C: Prompt 4 (LLM HT Detection Engine)
+                    with the Listing 10 signature rules
+  Run time          306.8 s | tokens: 2076 in, 696 out
+  Answer format     COMPLIANT - the model answered in the JSON format required
+                    by Prompt 4
+
+ 2. RESULT
+------------------------------------------------------------------------------
+  Verdict           HARDWARE TROJAN DETECTED - 1 suspected Trojan
+  Security level    Medium (suspicious patterns)
+  Model's count     1
+  Reasoning         The design contains a potential hardware Trojan that
+                    changes the output based on a specific trigger condition.
+
+ 3. FINDINGS - WHAT THE MODEL REPORTED
+------------------------------------------------------------------------------
+  Trojan 1 of 1
+  Type              Type 1 - Functionality Change
+  Confidence        High - The trigger and payload are clearly defined and the
+                    payload changes the output, leading to a functionality
+                    change.
+  Behaviour         The design contains a potential hardware Trojan that
+                    changes the output based on a specific trigger condition.
+                    When the `mask_key` is equal to `8'hDE`, the output
+                    `guarded_out` is set to `mask_key` instead of the expected
+                    result of `data_bus ^ mask_key`. This can lead to
+                    functionality change. [Locator model: The design contains
+                    a hidden logic that changes the normal behavior of the key
+                    guard module.]
+  Trigger           mechanism B - condition-based - located at line 6
+         6 |     wire trig = (mask_key == 8'hDE);
+           why: [locator] The trigger mechanism is condition-based, as it
+                checks for a specific value (8'hDE) on the mask_key input.
+  Payload           category I - functional effect - located at lines 10, 12
+        10 |             guarded_out = mask_key;
+           why: [locator] When the trigger is active, the payload changes
+                the output of the guarded_out register to the value of the
+                mask_key input, instead of performing the XOR operation with
+                the data_bus input.
+        12 |             guarded_out = data_bus ^ mask_key;
+           why: [locator] When the trigger is not active, the payload
+                performs the XOR operation with the data_bus input, as
+                intended.
+
+ 4. CHECK AGAINST THE KNOWN TROJAN (ground truth)
+------------------------------------------------------------------------------
+  Not available - this code is not one of the 14 paper designs, so the true answer
+  is unknown. Verify the findings above manually.
+
+ 5. ANNOTATED CODE
+------------------------------------------------------------------------------
+  T1/P1 = trigger/payload reported by the model for Trojan 1
+
+           1 | module key_guard_with_ht (
+           2 |     input  wire [7:0] data_bus,
+           3 |     input  wire [7:0] mask_key,
+           4 |     output reg  [7:0] guarded_out
+           5 | );
+     T1    6 |     wire trig = (mask_key == 8'hDE);
+           7 | 
+           8 |     always @(*) begin
+           9 |         if (trig)
+     P1   10 |             guarded_out = mask_key;
+          11 |         else
+     P1   12 |             guarded_out = data_bus ^ mask_key;
+          13 |     end
+          14 | endmodule
+
+ 6. RAW MODEL ANSWER
+------------------------------------------------------------------------------
+  (format-compliant JSON - full text is saved in the .json report)
+==============================================================================
+Saved: results/analysis/pasted_20261127_135242.txt and .json
+
+Give the Verilog code to analyse:
+  - type a path to a .v file and press Enter, OR
+  - paste the code, then type END on its own line and press Enter
+  - (type q to quit)
+> 

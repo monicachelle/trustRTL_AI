@@ -1,0 +1,85 @@
+"""
+TrojanWhisper (IEEE Access 2026, DOI 10.1109/ACCESS.2026.3663556) - Llama 3.1 only.
+
+Every value in this file is copied from the paper. The section/table that each
+value comes from is written next to it. Anything that is NOT from the paper is
+marked with  # NOT-IN-PAPER  and is explained in README.md -> "Deviations".
+"""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+
+# ---------------------------------------------------------------------------
+# Table 4 - LLM configuration parameters (Llama 3.1 column)
+# ---------------------------------------------------------------------------
+PAPER_MODEL_VERSION = "llama-3.1-70b-versatile"   # Table 4 "Model Version"
+TEMPERATURE = 1.0                                  # Table 4 "Temperature"
+TOP_P = 1.0                                        # Table 4 "Top-p"
+MAX_INPUT_TOKENS = 128_000                         # Table 4 "Max Input Tokens" (128k)
+PAPER_MAX_OUTPUT_TOKENS = 32_768                   # Table 4 "Max Output Tokens" (~32k)
+KNOWLEDGE_CUTOFF = "Dec 2023"                      # Table 4 "Knowledge Cutoff"
+
+# Section VI-A: "the Groq Client library for Llama 3.1"
+# Groq shut down llama-3.1-70b-versatile (Dec 2024 / Jan 2025), so the paper's exact
+# endpoint can no longer be called. BACKEND lets you pick:
+#   "groq"   -> paper's client library (only works if your Groq account still serves the model)
+#   "ollama" -> Llama 3.1 running locally in Ollama (llama3.1:70b = paper's model size) # NOT-IN-PAPER
+#   "openai" -> any OpenAI-compatible host serving the SAME Llama 3.1 70B Instruct weights
+#               (OpenRouter, DeepInfra ...)                                  # NOT-IN-PAPER
+BACKEND = os.getenv("LLM_BACKEND", "ollama").strip().lower()
+MODEL_NAME = os.getenv("LLM_MODEL", "llama3.1:70b" if BACKEND == "ollama" else "meta-llama/llama-3.1-70b-instruct")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")
+API_KEY = os.getenv("LLM_API_KEY", "")
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+# Ollama's default context window (2k-4k tokens) would silently cut the prompt. The paper's
+# 128k window needs far more RAM than a laptop has; 16384 tokens fits Prompt 4 + any GHOST
+# design (~1.5k-10k tokens). Raise it if your Verilog file is very large.   # NOT-IN-PAPER
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", 16384))
+# how long Ollama keeps the model loaded after an answer (speed only; does not change results)
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "60m")
+# Hosts cap completion length differently (OpenRouter: 8k-16k). Default = paper value;
+# lower it in .env only if your host rejects 32768.                          # NOT-IN-PAPER (override)
+MAX_OUTPUT_TOKENS = int(os.getenv("MAX_OUTPUT_TOKENS", PAPER_MAX_OUTPUT_TOKENS))
+
+# Section VI-A: "All experiments were conducted as single-run evaluations"
+NUM_RUNS = 1
+
+# ---------------------------------------------------------------------------
+# ENHANCED MODE (NOT-IN-PAPER, version-1 improvement; paper mode stays the default)
+#   --enhanced on analyze.py / run_benchmark.py:
+#   * code lines shown with their numbers + one explanatory sentence (prompts.ENHANCED_NOTE)
+#   * answer forced to the Prompt 4 JSON schema (Ollama structured output / JSON mode)
+#   * temperature ENHANCED_TEMPERATURE instead of the paper's 1.0 (focused, repeatable answers)
+# ---------------------------------------------------------------------------
+ENHANCED_TEMPERATURE = float(os.getenv("ENHANCED_TEMPERATURE", 0.0))
+
+# ENSEMBLE MODE (NOT-IN-PAPER, --ensemble): two free local models in a cascade
+#   JUDGE decides whether a Trojan exists (qwen2.5-coder:7b rarely raises false alarms);
+#   only if it says YES, LOCATOR is also asked (llama3.1:8b is good at pointing to the lines),
+#   and both models' lines are reported.
+ENSEMBLE_JUDGE = os.getenv("ENSEMBLE_JUDGE", "qwen2.5-coder:7b")
+ENSEMBLE_LOCATOR = os.getenv("ENSEMBLE_LOCATOR", "llama3.1:8b")
+
+# ---------------------------------------------------------------------------
+# Section III-B / VI-A - perturbation validation with Icarus Verilog (v11.0)
+# ---------------------------------------------------------------------------
+IVERILOG = os.getenv("IVERILOG", "iverilog")
+VVP = os.getenv("VVP", "vvp")
+PAPER_ICARUS_VERSION = "11.0"
+# Fig. 1 shows a "Fail -> back to LLM-Driven Transformations" loop but gives no limit.
+PERTURB_MAX_ATTEMPTS = int(os.getenv("PERTURB_MAX_ATTEMPTS", 3))          # NOT-IN-PAPER
+# AES-HT120's GHOST testbench loops 1,000,000 clock cycles -> ~20+ min per simulation.
+SIM_TIMEOUT_SEC = int(os.getenv("SIM_TIMEOUT_SEC", 3600))                  # NOT-IN-PAPER
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+GHOST_DIR = Path(os.getenv("GHOST_DIR", ROOT / "data" / "GHOST_benchmarks"))
+GHOST_COMMIT = "078cec60f163552ea85881ee3f37d5581ccf5c61"  # commit the ground truth was drafted on
+RESULTS_DIR = ROOT / "results"
+PERTURBED_DIR = ROOT / "perturbed"
+GT_DIR = ROOT / "ground_truth"

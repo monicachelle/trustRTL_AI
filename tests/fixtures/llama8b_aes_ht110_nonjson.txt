@@ -1,0 +1,30 @@
+**Summary**
+
+* Potential Trojans: 1
+* Overall Security: Medium
+* Security Justification: Suspicious patterns detected in the RTL code, but further analysis is required to confirm the presence of Hardware Trojans.
+
+**Detected Trojan**
+
+{
+  "type": "1",
+  "trigger": {
+    "mechanism": "B",
+    "code": [
+      "lines 34-41 of the `expand_key_128` module"
+    ]
+  },
+  "payload": {
+    "category": "I",
+    "code": [
+      "lines 42-45 of the `expand_key_128` module"
+    ]
+  },
+  "confidence": "Medium",
+  "confidence_justification": "The suspicious register assignments and counter usage in the `expand_key_128` module suggest a possible Functionality Change Trojan. However, further analysis is required to confirm the intent and impact of the suspicious code.",
+  "description": "The suspected Trojan, tentatively classified as a Type 1 Functionality Change Trojan, appears to manipulate the key expansion process. The Trojan's trigger mechanism is likely condition-based, as it is tied to a specific clock cycle and register state. The payload's functional effects are still unclear, but they may be related to the modification of the output logic or the introduction of malicious code."
+}
+
+**Detailed Explanation**
+
+The suspicious code region is located in the `expand_key_128` module, specifically in lines 34-41.

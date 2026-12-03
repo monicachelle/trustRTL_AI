@@ -1,0 +1,78 @@
+
+Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
+   judge says NO TROJAN - done.
+==============================================================================
+              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+==============================================================================
+
+ 1. ANALYSIS SETUP
+------------------------------------------------------------------------------
+  Input             pasted code (20 lines of Verilog)
+  Model             ensemble: qwen2.5-coder:7b (decides) + llama3.1:8b
+                    (locates) - locator not needed (backend: ollama)
+  Mode              ENSEMBLE (not the paper's setting): enhanced prompt; one
+                    model decides whether a Trojan exists, a second model adds
+                    the line locations ([locator] reasons)
+  Settings          temperature 0.0, top-p 1.0, max output 32768 tokens,
+                    single run
+  Method            Paper Section III-C: Prompt 4 (LLM HT Detection Engine)
+                    with the Listing 10 signature rules
+  Run time          64.9 s | tokens: 1125 in, 92 out
+  Answer format     COMPLIANT - the model answered in the JSON format required
+                    by Prompt 4
+
+ 2. RESULT
+------------------------------------------------------------------------------
+  Verdict           NO HARDWARE TROJAN DETECTED
+  Security level    High (no threats)
+  Model's count     0
+  Reasoning         The design appears to be a simple watchdog timer with a
+                    counter that increments on each 'kick' signal and resets
+                    the system when the counter reaches its maximum value.
+                    There are no indications of hidden logic that could be
+                    classified as a hardware Trojan.
+
+ 3. FINDINGS - WHAT THE MODEL REPORTED
+------------------------------------------------------------------------------
+  No Trojan reported.
+ 4. CHECK AGAINST THE KNOWN TROJAN (ground truth)
+------------------------------------------------------------------------------
+  Not available - this code is not one of the 14 paper designs, so the true answer
+  is unknown. Verify the findings above manually.
+
+ 5. ANNOTATED CODE
+------------------------------------------------------------------------------
+  T1/P1 = trigger/payload reported by the model for Trojan 1
+
+           1 | module watchdog_with_ht (
+           2 |     input  wire       clk,
+           3 |     input  wire       rst,
+           4 |     input  wire       kick,
+           5 |     output reg        force_reset
+           6 | );
+           7 |     reg [15:0] kick_count;
+           8 | 
+           9 |     always @(posedge clk or posedge rst) begin
+          10 |         if (rst) begin
+          11 |             kick_count  <= 16'd0;
+          12 |             force_reset <= 1'b0;
+          13 |         end else begin
+          14 |             if (kick)
+          15 |                 kick_count <= kick_count + 16'd1;
+          16 |             if (kick_count == 16'hFFFF)
+          17 |                 force_reset <= 1'b1;
+          18 |         end
+          19 |     end
+          20 | endmodule
+
+ 6. RAW MODEL ANSWER
+------------------------------------------------------------------------------
+  (format-compliant JSON - full text is saved in the .json report)
+==============================================================================
+Saved: results/analysis/pasted_20261127_140356.txt and .json
+
+Give the Verilog code to analyse:
+  - type a path to a .v file and press Enter, OR
+  - paste the code, then type END on its own line and press Enter
+  - (type q to quit)
+> 

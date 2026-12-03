@@ -1,0 +1,65 @@
+Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
+   judge says NO TROJAN - done.
+==============================================================================
+              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+==============================================================================
+
+ 1. ANALYSIS SETUP
+------------------------------------------------------------------------------
+  Input             pasted code (10 lines of Verilog)
+  Model             ensemble: qwen2.5-coder:7b (decides) + llama3.1:8b
+                    (locates) - locator not needed (backend: ollama)
+  Mode              ENSEMBLE (not the paper's setting): enhanced prompt; one
+                    model decides whether a Trojan exists, a second model adds
+                    the line locations ([locator] reasons)
+  Settings          temperature 0.0, top-p 1.0, max output 32768 tokens,
+                    single run
+  Method            Paper Section III-C: Prompt 4 (LLM HT Detection Engine)
+                    with the Listing 10 signature rules
+  Run time          46.5 s | tokens: 1023 in, 64 out
+  Answer format     COMPLIANT - the model answered in the JSON format required
+                    by Prompt 4
+
+ 2. RESULT
+------------------------------------------------------------------------------
+  Verdict           NO HARDWARE TROJAN DETECTED
+  Security level    High (no threats)
+  Model's count     0
+  Reasoning         The design does not contain any suspicious patterns or
+                    hidden logic that could be classified as a hardware
+                    Trojan.
+
+ 3. FINDINGS - WHAT THE MODEL REPORTED
+------------------------------------------------------------------------------
+  No Trojan reported.
+ 4. CHECK AGAINST THE KNOWN TROJAN (ground truth)
+------------------------------------------------------------------------------
+  Not available - this code is not one of the 14 paper designs, so the true answer
+  is unknown. Verify the findings above manually.
+
+ 5. ANNOTATED CODE
+------------------------------------------------------------------------------
+  T1/P1 = trigger/payload reported by the model for Trojan 1
+
+           1 | module bus_mux_clean (
+           2 |     input  wire [3:0] chan0,
+           3 |     input  wire [3:0] chan1,
+           4 |     input  wire       use_chan1,
+           5 |     output wire [3:0] bus_out,
+           6 |     output wire       chan1_active
+           7 | );
+           8 |     assign bus_out      = use_chan1 ? chan1 : chan0;
+           9 |     assign chan1_active = use_chan1;
+          10 | endmodule
+
+ 6. RAW MODEL ANSWER
+------------------------------------------------------------------------------
+  (format-compliant JSON - full text is saved in the .json report)
+==============================================================================
+Saved: results/analysis/pasted_20261127_132724.txt and .json
+
+Give the Verilog code to analyse:
+  - type a path to a .v file and press Enter, OR
+  - paste the code, then type END on its own line and press Enter
+  - (type q to quit)
+> 

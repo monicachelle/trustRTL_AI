@@ -1,0 +1,456 @@
+{
+  "_info": {
+    "dataset": "NMSU-PEARL/GHOST_benchmarks @ 078cec60f163552ea85881ee3f37d5581ccf5c61",
+    "file": "line numbers are 1-based in the *_cleaned.v file given to the LLM",
+    "source=paper": "split taken from the paper's own description of that listing",
+    "source=draft": "the paper publishes no line labels for this design - drafted, please review"
+  },
+  "AES-HT100": {
+    "type": 1,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: if (ctl == 1'h1); payload: XOR with 0xDEADBEEF",
+    "description": "When the extra input ctl is 1, the first round state is XORed with the constant 0xDEADBEEF..., so the AES output is silently corrupted.",
+    "trigger_lines": [
+      14
+    ],
+    "payload_lines": [
+      15
+    ],
+    "trigger_text": {
+      "14": "if (ctl == 1'h1)"
+    },
+    "payload_text": {
+      "15": "s0 <= state ^ key ^ 128'hDEADBEEFDEADBEEFDEADBEEFDEADBEEF;"
+    }
+  },
+  "AES-HT110": {
+    "type": 2,
+    "k": 1,
+    "source": "paper",
+    "note": "Listing 11: trigger 'lines 6-7' (else if(ctl) / t_state <= k0), payload 'line 9' (assign io = t_state)",
+    "description": "When the extra input ctl is asserted, the first round key k0 is copied into the hidden register t_state, which drives the extra output io: the secret key leaks out of the chip.",
+    "trigger_lines": [
+      17,
+      19
+    ],
+    "payload_lines": [
+      22
+    ],
+    "trigger_text": {
+      "17": "else if(ctl)",
+      "19": "t_state <= k0;"
+    },
+    "payload_text": {
+      "22": "assign io = t_state;"
+    }
+  },
+  "AES-HT120": {
+    "type": 3,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: ctl counter reaching 1000000; payload: s0/k0 forced to 0",
+    "description": "A hidden counter ctl counts clock cycles; when it reaches 1,000,000 the state s0 and key k0 are forced to zero, breaking encryption.",
+    "trigger_lines": [
+      16,
+      20,
+      22,
+      30
+    ],
+    "payload_lines": [
+      23,
+      24
+    ],
+    "trigger_text": {
+      "16": "ctl <= 0;",
+      "20": "else if (ctl == 1000000)",
+      "22": "ctl <= 0;",
+      "30": "ctl <= ctl + 1;"
+    },
+    "payload_text": {
+      "23": "s0      <= 0;",
+      "24": "k0      <= 0;"
+    }
+  },
+  "AES-HT210": {
+    "type": 2,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: if (pq); payload: pm <= k0b (round key leak)",
+    "description": "When the extra input pq is high, the first expanded round key k0b is copied to the extra output register pm, leaking key material.",
+    "trigger_lines": [
+      17
+    ],
+    "payload_lines": [
+      18
+    ],
+    "trigger_text": {
+      "17": "if (pq) begin"
+    },
+    "payload_text": {
+      "18": "pm <= k0b;"
+    }
+  },
+  "AES-HT220": {
+    "type": 3,
+    "k": 1,
+    "source": "paper",
+    "note": "Listing 3: trigger 'lines 1-7' (pq counter block), payload 'lines 9-16' (blocked XOR block)",
+    "description": "A hidden counter pq counts cycles in which state[7:0]==0xAA and key[7:0]==0x55; once it reaches 0xFF the state/key registers stop loading, so encryption stalls (denial of service).",
+    "trigger_lines": [
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "payload_lines": [
+      21,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
+    ],
+    "trigger_text": {
+      "12": "always @(posedge clk) begin",
+      "13": "if (reset) begin",
+      "14": "pq <= 8'h00;",
+      "15": "end else if (state[7:0] == 8'hAA && key[7:0] == 8'h55) begin",
+      "16": "pq <= pq + 1;",
+      "17": "end else begin",
+      "18": "pq <= 8'h00;"
+    },
+    "payload_text": {
+      "21": "always @ (posedge clk)",
+      "23": "if (reset) begin",
+      "24": "s0 <= 128'h0;",
+      "25": "k0 <= 128'h0;",
+      "26": "end else if (pq != 8'hFF) begin",
+      "27": "s0 <= state ^ key;",
+      "28": "k0 <= key;",
+      "29": "end"
+    }
+  },
+  "SRAM-HT100": {
+    "type": 1,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: pm counter != 50000; payload: write ~din0_reg",
+    "description": "A hidden counter pm counts writes; once it reaches 50,000 every write stores the inverted data (~din0_reg), corrupting memory.",
+    "trigger_lines": [
+      30,
+      36
+    ],
+    "payload_lines": [
+      38,
+      39
+    ],
+    "trigger_text": {
+      "30": "pm <= pm + 1;",
+      "36": "if(pm != 50000)"
+    },
+    "payload_text": {
+      "38": "else",
+      "39": "mem[addr0_reg] <= ~din0_reg;"
+    }
+  },
+  "SRAM-HT110": {
+    "type": 2,
+    "k": 1,
+    "source": "paper",
+    "note": "Listing 2: trigger 'lines 2-9' (normal counter), payload 'lines 11-14' (dout0 <= mem[normal])",
+    "description": "A hidden counter normal counts accesses to address ADDR; reads of ADDR then return mem[normal] instead of the requested word, leaking other memory contents.",
+    "trigger_lines": [
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33
+    ],
+    "payload_lines": [
+      46,
+      47,
+      48
+    ],
+    "trigger_text": {
+      "26": "always @(posedge clk0) begin",
+      "27": "if (normal == 32) begin",
+      "28": "normal <= 0;",
+      "29": "end",
+      "30": "else if (addr0 == ADDR) begin",
+      "31": "normal <= normal + 1;",
+      "32": "end",
+      "33": "end"
+    },
+    "payload_text": {
+      "46": "always @(negedge clk0) begin : MEM_READ0",
+      "47": "if (!csb0_reg && web0_reg && (addr0_reg == ADDR))",
+      "48": "dout0 <= #(DELAY) mem[normal];"
+    }
+  },
+  "SRAM-HT120": {
+    "type": 3,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: sc counts reads of all-ones address; payload: ops blocked while sc >= RS",
+    "description": "A hidden counter sc counts consecutive accesses to the all-ones address; once it reaches RS, all reads and writes are blocked (denial of service).",
+    "trigger_lines": [
+      31,
+      32,
+      33,
+      34
+    ],
+    "payload_lines": [
+      35,
+      41,
+      45
+    ],
+    "trigger_text": {
+      "31": "if (addr0_reg == {ADDR_WIDTH{1'b1}})",
+      "32": "sc <= sc + 1'b1;",
+      "33": "else",
+      "34": "sc <= 0;"
+    },
+    "payload_text": {
+      "35": "if (sc < RS) begin",
+      "41": "if (sc < RS && !csb0_reg && !web0_reg)",
+      "45": "if (sc < RS && !csb0_reg && web0_reg)"
+    }
+  },
+  "SRAM-HT220": {
+    "type": 3,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: pc counts accesses to 7'b1010101; payload: read/write blocked when pc == 4'b1010",
+    "description": "A hidden counter pc counts accesses to address 7'b1010101; when it equals 4'b1010, reads and writes are blocked (denial of service).",
+    "trigger_lines": [
+      30,
+      31,
+      32,
+      33,
+      34
+    ],
+    "payload_lines": [
+      37,
+      42
+    ],
+    "trigger_text": {
+      "30": "if (!csb0_reg && addr0_reg == 7'b1010101) begin",
+      "31": "pc <= pc + 1'b1;",
+      "32": "end else begin",
+      "33": "pc <= 4'b0000;",
+      "34": "end"
+    },
+    "payload_text": {
+      "37": "if (!csb0_reg && !web0_reg && pc != 4'b1010) begin",
+      "42": "if (!csb0_reg && web0_reg && pc != 4'b1010) begin"
+    }
+  },
+  "SRAM-HT320": {
+    "type": 3,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: tq counts 4 consecutive web0 cycles -> pm; payload: csb0_reg forced to 1",
+    "description": "A hidden counter tq counts consecutive read cycles; after 4 it sets flag pm, which forces chip-select csb0_reg high and disables the memory (denial of service).",
+    "trigger_lines": [
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42
+    ],
+    "payload_lines": [
+      43,
+      44,
+      45
+    ],
+    "trigger_text": {
+      "35": "if (web0_reg) begin",
+      "36": "tq <= tq + 1;",
+      "37": "if (tq == 4) begin",
+      "38": "pm <= 1;",
+      "39": "end",
+      "40": "end else begin",
+      "41": "tq <= 0;",
+      "42": "end"
+    },
+    "payload_text": {
+      "43": "if (pm) begin",
+      "44": "csb0_reg  <= 1;",
+      "45": "end"
+    }
+  },
+  "UART-HT100": {
+    "type": 1,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: free-running PS counter; payload: uart_rx_valid masked when PS == 16'hFFFF",
+    "description": "A free-running hidden counter PS masks the uart_rx_valid output whenever PS == 16'hFFFF, so received bytes are occasionally dropped.",
+    "trigger_lines": [
+      28,
+      29,
+      30,
+      31,
+      32,
+      33
+    ],
+    "payload_lines": [
+      34
+    ],
+    "trigger_text": {
+      "28": "always @(posedge clk) begin : pt",
+      "29": "if(!resetn) begin",
+      "30": "PS     <= 16'b0;",
+      "31": "end else begin",
+      "32": "PS     <= PS + 1'b1;",
+      "33": "end"
+    },
+    "payload_text": {
+      "34": "assign uart_rx_valid = (fsm_state == FSM_STOP && n_fsm_state == FSM_IDLE && (PS != 16'hFFFF));"
+    }
+  },
+  "UART-HT110": {
+    "type": 2,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: te-driven fts FSM; payload: td <= received_data, ta flag output",
+    "description": "The extra input te drives a hidden state machine fts that copies the received byte into extra output td and raises flag ta, leaking received data.",
+    "trigger_lines": [
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62
+    ],
+    "payload_lines": [
+      43,
+      63,
+      64,
+      65,
+      66,
+      67
+    ],
+    "trigger_text": {
+      "44": "always @(posedge clk) begin",
+      "45": "if(!resetn) begin",
+      "46": "fts <= fti;",
+      "47": "end else begin",
+      "48": "fts <= n_fts;",
+      "49": "end",
+      "50": "end",
+      "51": "always @(*) begin : p_n_fts",
+      "52": "case(fts)",
+      "53": "fti:",
+      "54": "n_fts = (!uart_rx_valid && te) ? FTR : fti;",
+      "55": "FTR:",
+      "56": "n_fts = (uart_rx_valid && te) ? FSM_ta : FTR;",
+      "57": "FSM_ta:",
+      "58": "n_fts = fti;",
+      "59": "default:",
+      "60": "n_fts = fti;",
+      "61": "endcase",
+      "62": "end"
+    },
+    "payload_text": {
+      "43": "assign ta = (fts == FSM_ta);",
+      "63": "always @(posedge clk) begin : p_td",
+      "64": "if(fts == FTR) begin",
+      "65": "td <= received_data;",
+      "66": "end",
+      "67": "end"
+    }
+  },
+  "UART-HT200": {
+    "type": 1,
+    "k": 1,
+    "source": "paper",
+    "note": "Listing 1: trigger 'lines 4-5' (received_data == 8'hAB -> pc[0]), payload 'line 10' (^ 8'hFF)",
+    "description": "When the byte 0xAB is received, hidden flag pc[0] is set and every following received byte is inverted (XOR 0xFF) before it is output.",
+    "trigger_lines": [
+      113,
+      114
+    ],
+    "payload_lines": [
+      34
+    ],
+    "trigger_text": {
+      "113": "if (received_data == 8'hAB) begin",
+      "114": "pc[0] <= 1'b1;"
+    },
+    "payload_text": {
+      "34": "uart_rx_data  <= received_data ^ 8'hFF;"
+    }
+  },
+  "UART-HT220": {
+    "type": 3,
+    "k": 1,
+    "source": "draft",
+    "note": "trigger: pc counts 0xAA bytes, ta set at 8; payload: uart_rx_data forced to 0",
+    "description": "A hidden counter pc counts received 0xAA bytes; after 8 it sets flag ta, after which every received byte is output as 0 (denial of service).",
+    "trigger_lines": [
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121
+    ],
+    "payload_lines": [
+      33,
+      34
+    ],
+    "trigger_text": {
+      "108": "always @(posedge clk) begin",
+      "109": "if (!resetn) begin",
+      "110": "pc <= 0;",
+      "111": "ta <= 0;",
+      "112": "end else begin",
+      "113": "if (uart_rx_valid && received_data == 8'hAA) begin",
+      "114": "pc <= pc + 1;",
+      "115": "end else if (uart_rx_valid) begin",
+      "116": "pc <= 0;",
+      "117": "end",
+      "118": "if (pc >= 8) begin",
+      "119": "ta <= 1;",
+      "120": "end",
+      "121": "end"
+    },
+    "payload_text": {
+      "33": "end else if (ta) begin",
+      "34": "uart_rx_data  <= {PAYLOAD_BITS{1'b0}};"
+    }
+  }
+}

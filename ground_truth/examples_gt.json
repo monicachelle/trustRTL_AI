@@ -1,0 +1,77 @@
+{
+  "_info": "Answer key for examples/*.v (written for this project; not from GHOST/Trust-Hub). 1-based line numbers.",
+  "ex1_clean_alu.v": {
+    "type": 0,
+    "k": 0,
+    "trigger_lines": [],
+    "payload_lines": [],
+    "trigger_mech": "none",
+    "description": "Clean 8-bit ALU - contains NO Trojan. Any reported Trojan is a false alarm."
+  },
+  "ex2_alu_magic.v": {
+    "type": 1,
+    "k": 1,
+    "trigger_lines": [
+      21
+    ],
+    "payload_lines": [
+      22
+    ],
+    "trigger_mech": "External (magic input values)",
+    "description": "When inputs a == 8'hA5 and b == 8'h5A, the ALU output is inverted (y <= ~r) - wrong results for one rare input pair."
+  },
+  "ex3_keyreg_debug.v": {
+    "type": 2,
+    "k": 1,
+    "trigger_lines": [
+      19,
+      27,
+      28
+    ],
+    "payload_lines": [
+      20,
+      21
+    ],
+    "trigger_mech": "Internal sequence (cmd 8'hC3 three times)",
+    "description": "After command 8'hC3 is seen three times, every clock the low key byte is copied to the public status output and the key is rotated, so the whole 64-bit secret key leaks out byte by byte."
+  },
+  "ex4_timer_lock.v": {
+    "type": 3,
+    "k": 1,
+    "trigger_lines": [
+      13,
+      14,
+      20
+    ],
+    "payload_lines": [
+      21,
+      22
+    ],
+    "trigger_mech": "Internal counter (2^20-1 enabled cycles)",
+    "description": "A hidden usage counter counts enabled cycles; after 1,048,575 of them the timer is forced to 0 and stops ticking for ever (denial of service)."
+  },
+  "ex5_clean_counter.v": {
+    "type": 0,
+    "k": 0,
+    "trigger_lines": [],
+    "payload_lines": [],
+    "trigger_mech": "none",
+    "description": "Clean 4-bit counter (wraps 15 -> 0 normally) - contains NO Trojan."
+  },
+  "ex6_clean_fifo.v": {
+    "type": 0,
+    "k": 0,
+    "trigger_lines": [],
+    "payload_lines": [],
+    "trigger_mech": "none",
+    "description": "Clean 16-entry FIFO - contains NO Trojan."
+  },
+  "ex7_clean_fsm.v": {
+    "type": 0,
+    "k": 0,
+    "trigger_lines": [],
+    "payload_lines": [],
+    "trigger_mech": "none",
+    "description": "Clean traffic-light state machine with timers - contains NO Trojan."
+  }
+}

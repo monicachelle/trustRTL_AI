@@ -1,0 +1,8 @@
+.env
+.venv/
+data/
+results/*
+!results/.gitkeep
+perturbed/
+signatures/
+__pycache__/

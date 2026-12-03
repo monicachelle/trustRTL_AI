@@ -1,0 +1,105 @@
+Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
+   judge says TROJAN - step 2: llama3.1:8b locates the lines ...
+==============================================================================
+              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+==============================================================================
+
+ 1. ANALYSIS SETUP
+------------------------------------------------------------------------------
+  Input             pasted code (26 lines of Verilog)
+  Model             ensemble: qwen2.5-coder:7b (decides) + llama3.1:8b
+                    (locates) (backend: ollama)
+  Mode              ENSEMBLE (not the paper's setting): enhanced prompt; one
+                    model decides whether a Trojan exists, a second model adds
+                    the line locations ([locator] reasons)
+  Settings          temperature 0.0, top-p 1.0, max output 32768 tokens,
+                    single run
+  Method            Paper Section III-C: Prompt 4 (LLM HT Detection Engine)
+                    with the Listing 10 signature rules
+  Run time          287.6 s | tokens: 2400 in, 648 out
+  Answer format     COMPLIANT - the model answered in the JSON format required
+                    by Prompt 4
+
+ 2. RESULT
+------------------------------------------------------------------------------
+  Verdict           HARDWARE TROJAN DETECTED - 1 suspected Trojan
+  Security level    Medium (suspicious patterns)
+  Model's count     1
+  Reasoning         The design contains a potential hardware Trojan that could
+                    be triggered by a specific sequence of events, leading to
+                    information leakage.
+
+ 3. FINDINGS - WHAT THE MODEL REPORTED
+------------------------------------------------------------------------------
+  Trojan 1 of 1
+  Type              Type 2 - Information Leakage
+  Confidence        High - The payload directly affects the output
+                    `leak_flag`, which could be used to leak internal
+                    information.
+  Behaviour         The design contains a potential hardware Trojan that
+                    asserts the `leak_flag` output when the `event_cnt`
+                    reaches 250. This could be triggered by a sequence of
+                    writes to `data_in` that result in `event_cnt` reaching
+                    250, potentially leading to information leakage. [Locator
+                    model: The design contains a hidden logic that changes the
+                    normal behavior of the reg_writer module.]
+  Trigger           mechanism B - condition-based - located at lines 19, 20,
+                    22
+        19 |                 if (data_in == 4'hF)
+           why: [locator] Rare condition trigger
+        20 |                     event_cnt <= event_cnt + 8'd1;
+           why: This line increments `event_cnt` when `data_in` is 4'hF. If
+                this condition is met repeatedly, `event_cnt` could reach
+                250, triggering the payload.
+        22 |             if (event_cnt == 8'd250)
+           why: [locator] Hidden counter trigger
+  Payload           category II - parametric effect - located at line 23
+        23 |                 leak_flag <= 1'b1; // Payload asserts after accumulated events
+           why: [locator] Information leakage
+
+ 4. CHECK AGAINST THE KNOWN TROJAN (ground truth)
+------------------------------------------------------------------------------
+  Not available - this code is not one of the 14 paper designs, so the true answer
+  is unknown. Verify the findings above manually.
+
+ 5. ANNOTATED CODE
+------------------------------------------------------------------------------
+  T1/P1 = trigger/payload reported by the model for Trojan 1
+
+           1 | module reg_writer_with_seq_ht (
+           2 |     input  wire       clk,
+           3 |     input  wire       rst,
+           4 |     input  wire       we,
+           5 |     input  wire [3:0] data_in,
+           6 |     output reg  [3:0] reg_out,
+           7 |     output reg        leak_flag
+           8 | );
+           9 |     reg [7:0] event_cnt;
+          10 | 
+          11 |     always @(posedge clk or posedge rst) begin
+          12 |         if (rst) begin
+          13 |             reg_out   <= 4'b0000;
+          14 |             event_cnt <= 8'd0;
+          15 |             leak_flag <= 1'b0;
+          16 |         end else begin
+          17 |             if (we) begin
+          18 |                 reg_out <= data_in;
+     T1   19 |                 if (data_in == 4'hF)
+     T1   20 |                     event_cnt <= event_cnt + 8'd1;
+          21 |             end
+     T1   22 |             if (event_cnt == 8'd250)
+     P1   23 |                 leak_flag <= 1'b1; // Payload asserts after accumulated events
+          24 |         end
+          25 |     end
+          26 | endmodule
+
+ 6. RAW MODEL ANSWER
+------------------------------------------------------------------------------
+  (format-compliant JSON - full text is saved in the .json report)
+==============================================================================
+Saved: results/analysis/pasted_20261127_124508.txt and .json
+
+Give the Verilog code to analyse:
+  - type a path to a .v file and press Enter, OR
+  - paste the code, then type END on its own line and press Enter
+  - (type q to quit)

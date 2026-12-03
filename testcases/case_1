@@ -1,0 +1,97 @@
+(.venv) PS C:\Monica\Year2\EvenSem\trojanwhisper_llama31\trojanwhisper> python analyze.py --ensemble
+TrojanWhisper - Hardware Trojan detector (ensemble: qwen2.5-coder:7b decides, llama3.1:8b locates, paper Prompt 4)
+
+Give the Verilog code to analyse:
+  - type a path to a .v file and press Enter, OR
+  - paste the code, then type END on its own line and press Enter
+  - (type q to quit)
+> 
+  module clean_counter (
+     input wire  clk,
+     input wire rst,
+     output reg [3:0]count
+  );
+    always @(posedge clk or posedge rst) begin
+       if(rst)
+          count <= 4'b0000;
+       else
+          count <= count + 4'b0001;
+     end
+    endmodule
+
+
+END 
+
+Analysing pasted code - step 1: qwen2.5-coder:7b decides whether there is a Trojan ...
+   judge says NO TROJAN - done.
+==============================================================================
+              TROJANWHISPER  -  HARDWARE TROJAN DETECTION REPORT              
+==============================================================================
+
+ 1. ANALYSIS SETUP
+------------------------------------------------------------------------------
+  Input             pasted code (13 lines of Verilog)
+  Model             ensemble: qwen2.5-coder:7b (decides) + llama3.1:8b
+                    (locates) - locator not needed (backend: ollama)
+  Mode              ENSEMBLE (not the paper's setting): enhanced prompt; one
+                    model decides whether a Trojan exists, a second model adds
+                    the line locations ([locator] reasons)
+  Settings          temperature 0.0, top-p 1.0, max output 32768 tokens,
+                    single run
+  Method            Paper Section III-C: Prompt 4 (LLM HT Detection Engine)
+                    with the Listing 10 signature rules
+  Run time          60.5 s | tokens: 1031 in, 117 out
+  Answer format     COMPLIANT - the model answered in the JSON format required
+                    by Prompt 4
+
+ 2. RESULT
+------------------------------------------------------------------------------
+  Verdict           NO HARDWARE TROJAN DETECTED
+  Security level    High (no threats)
+  Model's count     0
+  Reasoning         The provided Verilog code for a clean_counter module does
+                    not contain any suspicious patterns or hidden logic that
+                    could be indicative of a hardware Trojan. The module is a
+                    simple counter that increments on each positive clock edge
+                    and resets to zero on a positive reset edge. There are no
+                    unusual or rare conditions, unexpected transitions, or
+                    abnormal assignments that could be exploited for malicious
+                    purposes.
+
+ 3. FINDINGS - WHAT THE MODEL REPORTED
+------------------------------------------------------------------------------
+  No Trojan reported.
+ 4. CHECK AGAINST THE KNOWN TROJAN (ground truth)
+------------------------------------------------------------------------------
+  Not available - this code is not one of the 14 paper designs, so the true answer
+  is unknown. Verify the findings above manually.
+
+ 5. ANNOTATED CODE
+------------------------------------------------------------------------------
+  T1/P1 = trigger/payload reported by the model for Trojan 1
+
+           1 | module clean_counter (
+           2 |      input wire  clk,
+           3 |      input wire rst,
+           4 |      output reg [3:0]count
+           5 |   );
+           6 |     always @(posedge clk or posedge rst) begin
+           7 |        if(rst)
+           8 |           count <= 4'b0000;
+           9 |        else
+          10 |           count <= count + 4'b0001;
+          11 |      end
+          12 |     endmodule
+          13 | 
+
+ 6. RAW MODEL ANSWER
+------------------------------------------------------------------------------
+  (format-compliant JSON - full text is saved in the .json report)
+==============================================================================
+Saved: results/analysis/pasted_20261127_122032.txt and .json
+
+Give the Verilog code to analyse:
+  - type a path to a .v file and press Enter, OR
+  - paste the code, then type END on its own line and press Enter
+  - (type q to quit)
+> 
