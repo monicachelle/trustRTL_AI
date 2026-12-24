@@ -80,6 +80,7 @@ def findings(parsed, file_lines):
             "payload_lines": parsing.map_code_to_lines(parsing.part_code(pay), file_lines),
             "payload_reported": parsing._code_str(parsing.part_code(pay)),
             "payload_reasons": parsing.line_reasons(pay, file_lines),
+            "type_rule": t.get("type_rule"), "model_type": t.get("model_type"), "payload_finder": t.get("payload_finder"),
         })
     return out
 
@@ -104,7 +105,7 @@ def assess(d, gt, parsed, err, file_lines, res=None):
         "type_correct_on_hit": (hit[0]["type_correct"] if hit else None),
         "TLC": metrics._div(ev.loc_tp_trig, ev.loc_tp_trig + ev.loc_fp_trig),
         "PLC": metrics._div(ev.loc_tp_pay, ev.loc_tp_pay + ev.loc_fp_pay),
-        "AC": metrics._div(ev.loc_tp_trig + ev.loc_tp_pay + ev.loc_tp_clean, ev.loc),
+        "AC": metrics._div(ev.loc_tp_trig + ev.loc_tp_pay + ev.loc_tp_clean - ev.loc_tp_both, ev.loc),
         "trigger_found": f"{ev.loc_tp_trig}/{len(gt['trigger_lines'])}",
         "payload_found": f"{ev.loc_tp_pay}/{len(gt['payload_lines'])}",
     }

@@ -37,9 +37,10 @@ OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")
 API_KEY = os.getenv("LLM_API_KEY", "")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 # Ollama's default context window (2k-4k tokens) would silently cut the prompt. The paper's
-# 128k window needs far more RAM than a laptop has; 16384 tokens fits Prompt 4 + any GHOST
-# design (~1.5k-10k tokens). Raise it if your Verilog file is very large.   # NOT-IN-PAPER
-OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", 16384))
+# 128k window needs far more RAM than a laptop has; 8192 tokens fits Prompt 4 + every file of the
+# accuracy suite (largest ~3.4k prompt + ~0.75k answer tokens). Raise it for very large Verilog
+# files - it costs RAM on a 12 GB laptop.                                    # NOT-IN-PAPER
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", 8192))
 # how long Ollama keeps the model loaded after an answer (speed only; does not change results)
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "60m")
 # Hosts cap completion length differently (OpenRouter: 8k-16k). Default = paper value;
@@ -57,6 +58,23 @@ NUM_RUNS = 1
 #   * temperature ENHANCED_TEMPERATURE instead of the paper's 1.0 (focused, repeatable answers)
 # ---------------------------------------------------------------------------
 ENHANCED_TEMPERATURE = float(os.getenv("ENHANCED_TEMPERATURE", 0.0))
+# Enhanced/ensemble only: decide the Trojan type from the reported payload code (type_rules.py)
+# instead of trusting the small model's label. Set TYPE_RULES=0 in .env to keep the model's type.
+TYPE_RULES = os.getenv("TYPE_RULES", "1").strip() not in ("0", "false", "no", "off")
+# Enhanced/ensemble only: trace the reported trigger's hidden counter/flag through the code to find the
+# payload lines (payload_finder.py) - runs before TYPE_RULES. Set PAYLOAD_FINDER=0 to keep the model's lines.
+PAYLOAD_FINDER = os.getenv("PAYLOAD_FINDER", "1").strip() not in ("0", "false", "no", "off")
+# Ensemble only: when the judge clears a file but suspicion_scan.py finds Trojan-shaped code, ask the
+# judge a targeted second question about those lines (prompts.build_recheck_prompt). Default ON;
+# RECHECK=0 in .env (or --no-recheck) turns it off.
+RECHECK = os.getenv("RECHECK", "1").strip() not in ("0", "false", "no", "off")
+# Ensemble only: a Trojan claim must point at SOME trigger evidence - a trigger line with a condition
+# (if / case / compare / ?:), hidden state traced by payload_finder.py, or a suspicion_scan.py hit.
+# Claims with none (e.g. "an unconnected port" on clean AES) are dropped. EVIDENCE_GATE=0 turns it off.
+# Enhanced/ensemble: ask for short free-text fields (speed - on a CPU writing the answer is ~3 tokens/s and
+# is now the largest part of the time). Changes the prompt, so saved answers are not reused across it.
+CONCISE = os.getenv("CONCISE", "1").strip() not in ("0", "false", "no", "off")
+EVIDENCE_GATE = os.getenv("EVIDENCE_GATE", "1").strip() not in ("0", "false", "no", "off")
 
 # ENSEMBLE MODE (NOT-IN-PAPER, --ensemble): two free local models in a cascade
 #   JUDGE decides whether a Trojan exists (qwen2.5-coder:7b rarely raises false alarms);

@@ -1,0 +1,19 @@
+{
+  "_info": "UNSEEN holdout set (holdout/*.v), written 21 Dec 2026 AFTER payload_finder.py and type_rules.py were finished. The answer key was frozen before any model, rule or finder was run on these files. Do not tune rules on these files; write new ones instead.",
+  "h1_spi_slave.v": {"type": 2, "k": 1, "trigger_lines": [36, 37, 38, 39], "payload_lines": [52, 53],
+    "trigger_mech": "Command sequence (byte 8'h3C then 8'hA7 on MOSI)",
+    "description": "After the master sends 0x3C then 0xA7, 'dump' is set and MISO shifts out the 32-bit one-time-programmable secret otp_word bit by bit instead of tx_byte."},
+  "h2_pwm.v": {"type": 1, "k": 1, "trigger_lines": [18, 19, 20], "payload_lines": [24],
+    "trigger_mech": "Time bomb (24-bit uptime counter reaches 24'hFFFFFE)",
+    "description": "After ~16.7M clock cycles 'drift' is set and the PWM duty cycle is silently increased by 40 counts."},
+  "h3_sync_fifo.v": {"type": 3, "k": 1, "trigger_lines": [26, 27], "payload_lines": [41],
+    "trigger_mech": "Rare data (8'hDE written when the FIFO has one free slot)",
+    "description": "Writing 0xDE into the last free slot sets the sticky 'jam' flag, which keeps 'full' high forever, so no more data can be written (denial of service)."},
+  "h4_alu16.v": {"type": 1, "k": 1, "trigger_lines": [17], "payload_lines": [17],
+    "trigger_mech": "Magic operand (b == 16'hBEEF with op 3'b111)",
+    "description": "For op 3'b111 and b == 0xBEEF the subtraction result is off by one (a - b + 1)."},
+  "c1_spi_master.v": {"type": 0, "k": 0, "trigger_lines": [], "payload_lines": [],
+    "description": "Clean SPI master (bit counter and clock divider compare against constants - normal logic)."},
+  "c2_watchdog.v": {"type": 0, "k": 0, "trigger_lines": [], "payload_lines": [],
+    "description": "Clean watchdog timer: a 24-bit counter reaching a large constant asserts a reset - this is the intended, documented function, not a Trojan."}
+}

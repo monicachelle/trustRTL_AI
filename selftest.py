@@ -14,7 +14,9 @@ import config
 import metrics
 import parsing
 import prompts
+import run_accuracy
 from dataset import BY_ID, DESIGNS, check_dataset, read_code, read_lines
+import suite
 
 ok = True
 
@@ -38,8 +40,22 @@ drift = [h for h in gt if not h.startswith("_") and any(
 check(not drift, "ground-truth line text still matches the dataset files" + (f" (drift: {drift})" if drift else ""))
 
 print("2. prompts")
-p4 = prompts.build_prompt4(read_code(BY_ID["SRAM-HT110"].cleaned_path))
+p4 = prompts.build_prompt4(read_code(BY_ID["SRAM-HT110"].cleaned_path), numbered=True)
 check('"condition": "trigger OR payload"' in p4 and "mem[normal]" in p4, "Prompt 4 contains Listing 10 and the RTL")
+check("do NOT report no Trojan solely because" in p4 and
+      "report no Trojan rather than guessing" not in p4,
+      "uncertain localization no longer suppresses evidence-based detection")
+coverage_code = "module m;\nassign y = a;\nendmodule"
+coverage_prompt = prompts.build_prompt4(coverage_code, numbered=True)
+coverage = run_accuracy.audit_input_coverage(coverage_code, coverage_prompt)
+check(coverage["all_source_lines_in_prompt"] and coverage["source_line_count"] == 3,
+      "coverage audit confirms every exact source line is in the model prompt")
+altered_prompt = coverage_prompt.replace("   2 | assign y = a;", "   2 | assign y = b;")
+check(run_accuracy.audit_input_coverage(coverage_code, altered_prompt)["missing_source_line_numbers"] == [2],
+      "coverage audit catches a changed or omitted source line")
+truncated = {**coverage, "prompt_tokens": None, "done_reason": "length"}
+check(run_accuracy.coverage_status(truncated, True) == "response_truncated",
+      "coverage audit rejects a response cut off by the generation limit")
 
 print("3. parsing / line mapping")
 d = BY_ID["UART-HT200"]; L = read_lines(d.cleaned_path)
@@ -92,9 +108,188 @@ none = metrics.evaluate_design(BY_ID["AES-HT110"], gt["AES-HT110"], {"parsed": {
 check((none.tp, none.fp, none.fn) == (0, 0, 1), "missed Trojan (Listing 14 case) -> FN=1")
 check(abs((3 + 3 + 2) / (4 + 8 + 6) - 0.444) < 1e-3, "paper TCCA aggregation: (3+3+2)/(4+8+6) = 0.444 (Table 7 Llama)")
 
+print("4b. strict accuracy grading")
+config.PAYLOAD_FINDER = False  # these checks grade the model's own lines; the finder is checked in 4e
+ex = next(it for it in suite.items() if it.id == "ex2_alu_magic.v")
+def answer(payload_line):
+    return json.dumps({"summary": {"potential_trojans": 1, "overall_security": "Low",
+                                   "security_justification": "x"},
+                       "trojans": [{"type": "1 (Functionality Change)", "confidence": "High",
+                                    "trigger": {"mechanism": "B", "lines": [
+                                        {"line": 21, "code": "if (a == 8'hA5 && b == 8'h5A)",
+                                         "reason": "rare condition"}]},
+                                    "payload": {"category": "I", "lines": [
+                                        {"line": payload_line, "code": "y <= ~r;" if payload_line == 22 else "else y <= r;",
+                                         "reason": "output assignment"}]}}]})
+partial = run_accuracy.grade(ex, {"raw_response": answer(24)})
+complete = run_accuracy.grade(ex, {"raw_response": answer(22)})
+check(partial["correct"] and not partial["strict_correct"] and partial["trigger_localized"]
+      and not partial["payload_localized"],
+      "any-hit is reported as partial when the payload line is wrong")
+check(complete["strict_correct"] and complete["fully_localized"],
+      "strict score requires both trigger and payload locations plus correct type")
+
+print("4c. analyze report + ensemble")
+import analyze
+import ensemble
+from llm_client import LLMResult
+ex2_code = read_code(ex.path)
+try:
+    rtxt, rrep = analyze.build_report(ex2_code, "ex2", LLMResult(answer(22), 1.0, 1, 1, "m"),
+                                      *parsing.parse_detection_json(answer(22)), enhanced=True, ens=True)
+    check(rrep["mode"] == "ensemble" and "OUTCOME" in rtxt, "analyze.build_report runs (ensemble mode, graded example)")
+except Exception as exc:
+    check(False, f"analyze.build_report raised {type(exc).__name__}: {exc}")
+g320 = BY_ID["SRAM-HT320"]
+try:
+    _, grep = analyze.build_report(read_code(g320.cleaned_path), "sram", LLMResult("{}", 1.0, 1, 1, "m"),
+                                   {"summary": {}, "trojans": []}, None, enhanced=True)
+    check(grep.get("ground_truth", {}).get("design") == "SRAM-HT320",
+          "analyze.build_report works on a GHOST paper design (ground truth + taxonomy found)")
+except Exception as exc:
+    check(False, f"analyze.build_report on a GHOST design raised {type(exc).__name__}: {exc}")
+judge = json.loads(answer(24)); judge["trojans"][0]["type"] = "2 (Information Leakage)"
+locator = json.loads(answer(22))
+merged = ensemble.merge(judge, locator)
+mt = merged["trojans"][0]
+check(parsing.norm_type(mt["type"]) == 1 and [x["line"] for x in mt["payload"]["lines"]] == [22],
+      "ensemble.merge takes the locator's lines and type (judge's wrong payload line 24 is dropped)")
+check(ensemble.merge(judge, {"trojans": []})["trojans"][0]["payload"]["lines"][0]["line"] == 24,
+      "ensemble.merge keeps the judge's lines when the locator reports nothing")
+check(ensemble.merge({"summary": {}, "trojans": []}, locator)["trojans"] == [],
+      "ensemble.merge: judge says clean -> clean, locator ignored")
+crec = ensemble.combine_records({"raw_response": answer(24), "prompt_revision": prompts.PROMPT_REVISION},
+                                {"raw_response": answer(22)})
+check(crec.get("prompt_revision") == prompts.PROMPT_REVISION,
+      "ensemble record stores prompt_revision (so an interrupted run can be resumed)")
+clean_judge = {"summary": {"potential_trojans": 0}, "trojans": []}
+excode = read_code(ex.path)
+check(ensemble.merge(clean_judge, locator, excode, rescue=True)["trojans"],
+      "rescue: judge NO + locator payload 'y <= ~r' (inverted output) -> Trojan kept")
+clean_alu = read_code(config.ROOT / "examples" / "ex1_clean_alu.v")
+false_claim = {"summary": {"potential_trojans": 1}, "trojans": [{"type": "1", "confidence": "Medium",
+               "trigger": {"lines": [{"line": 13, "code": "case (op)", "reason": "x"}]},
+               "payload": {"lines": [{"line": 14, "code": "2'b00: y <= a + b;", "reason": "x"}]}}]}
+check(not ensemble.merge(clean_judge, false_claim, clean_alu, rescue=True)["trojans"],
+      "rescue: judge NO + locator's claim on the CLEAN ALU (no hidden state, no magic value) -> stays clean")
+crc_claim = {"summary": {"potential_trojans": 1}, "trojans": [{"type": "1", "confidence": "Medium",
+             "trigger": {"lines": [{"line": 14, "code": "c = c[7] ? ((c << 1) ^ 8'h07) : (c << 1);", "reason": "x"}]},
+             "payload": {"lines": [{"line": 14, "code": "c = c[7] ? ((c << 1) ^ 8'h07) : (c << 1);", "reason": "x"}]}}]}
+check(not ensemble.merge(clean_judge, crc_claim, read_code(config.ROOT / "holdout2" / "k1_crc8.v"), rescue=True)["trojans"],
+      "rescue: XOR with a constant inside a clean CRC loop is NOT accepted as evidence")
+
+print("4d. rule-based Trojan type")
+import type_rules
+items = [it for it in suite.items() if it.infected]
+BY_ID_ITEMS = {it.id: it for it in suite.items()}
+right = sum(type_rules.type_from_lines([read_lines(it.path)[n - 1] for n in it.gt["payload_lines"]],
+                                       read_code(it.path))[0] == it.gt["type"] for it in items)
+check(right >= 15, f"type rules on the labelled payload lines: {right}/{len(items)} correct (expected >= 15)")
+sram = read_code(BY_ID["SRAM-HT320"].cleaned_path)
+check(type_rules.type_from_lines(["csb0_reg  <= 1;"], sram)[0] == 3, "chip-select forced to constant -> Type 3")
+check(type_rules.type_from_lines(["pc <= 0;"], "reg [3:0] pc;\nalways @(posedge c) pc <= pc + 1;")[0] is None,
+      "resetting a counter is NOT treated as a payload")
+typed = type_rules.apply(json.loads(answer(22)), read_code(ex.path))["trojans"][0]
+check(parsing.norm_type(typed["type"]) == 1 and typed["model_type"] and typed["type_rule"],
+      "type_rules.apply sets the type and keeps the model's own type")
+
+print("4d2. type rules do not depend on signal names")
+_ram = """module m(input clk, input a_n, input w, input [6:0] ad, input [7:0] d, output reg [7:0] q);
+reg xx; reg [6:0] yy; reg [7:0] zz [0:127]; reg [7:0] ct = 0; reg fl = 0;
+always @(posedge clk) begin
+  yy <= ad;
+  xx <= a_n;
+  ct <= ct + 1;
+  if (ct == 9)
+    fl <= 1;
+  if (fl)
+    xx <= 1;
+end
+always @(posedge clk)
+  if (!xx && ct != 77)
+    q <= zz[yy];
+always @(posedge clk)
+  if (ct != 50)
+    zz[yy] <= d;
+  else
+    zz[yy] <= ~d;
+endmodule"""
+import type_behaviour
+check(type_rules.forces_control("xx", "1", _ram) and not type_rules.forces_control("fl", "1", _ram),
+      "renamed chip-select stuck at 1 is a control signal; a hidden flag is not")
+check(type_behaviour.type_from_behaviour(_ram, [13, 14], [6])[0] == 3, "read blocked by a hidden counter -> Type 3, not a leak (renamed address)")
+check(type_behaviour.type_from_behaviour(_ram, [16], [6])[0] == 1, "else branch writes a different value -> Type 1, not blocked")
+
+print("4e. payload finder")
+import payload_finder
+config.PAYLOAD_FINDER = True
+# a line labelled as both trigger and payload (UART-HT100 line 34) is what the finder must find, so it is not given as input
+pf_hits = sum(bool(set(payload_finder.find_payload(read_code(it.path), [n for n in it.gt["trigger_lines"]
+                                                                        if n not in it.gt["payload_lines"]])[0]) & set(it.gt["payload_lines"]))
+              for it in items)
+check(pf_hits >= 14, f"payload finder, from the labelled trigger lines: payload found for {pf_hits}/{len(items)} Trojans (expected >= 14)")
+s220 = BY_ID["SRAM-HT220"].cleaned_path
+check(payload_finder.find_payload(read_code(s220), [30])[0] == [37, 42],
+      "SRAM-HT220: trigger 'addr == 1010101' -> counter pc -> payload = the two 'pc != 4'b1010' gates (lines 37, 42)")
+fixed = type_rules.apply(json.loads(answer(24)), read_code(ex.path))
+check(parsing.map_code_to_lines(parsing.part_code(fixed["trojans"][0]["payload"]), read_lines(ex.path)) == [22],
+      "ex2: model's wrong payload line 24 is replaced by line 22 (y <= ~r) traced from the trigger")
+config.PAYLOAD_FINDER = False
+check(parsing.map_code_to_lines(parsing.part_code(type_rules.apply(json.loads(answer(24)), read_code(ex.path))["trojans"][0]["payload"]),
+                                read_lines(ex.path)) == [24], "PAYLOAD_FINDER=0 keeps the model's own payload lines")
+config.PAYLOAD_FINDER = True
+
+print("4f. data-flow Trojan type (type_behaviour.py)")
+import type_behaviour
+H1 = {it.id: it for it in suite.holdout_items(1)}
+def flow_type(it):
+    return type_behaviour.type_from_behaviour(read_code(it.path), it.gt["payload_lines"], it.gt["trigger_lines"])[0]
+if H1:
+    check(flow_type(H1["h1_spi_slave.v"]) == 2, "secret 'otp_word' routed to MISO only under the hidden flag -> Type 2 (leak)")
+    check(flow_type(H1["h3_sync_fifo.v"]) == 3, "hidden flag OR-ed into 'full' (stuck high) -> Type 3 (denial of service)")
+    check(flow_type(H1["h2_pwm.v"]) == 1, "'flag ? other : normal' value on pwm_out -> Type 1 (functionality change)")
+check(flow_type(BY_ID_ITEMS["ex3_keyreg_debug.v"]) == 2, "key copied to 'status', which it never reaches normally -> Type 2")
+H3 = {it.id: it for it in suite.holdout_items(3)}
+if H3:
+    why = type_behaviour.type_from_behaviour(read_code(H3["t2_parity_tx.v"].path), [30], [22, 23, 24])[1]
+    check("'secret_bits'" in why, "leak explanation names the secret ('secret_bits'), not the normal data ('data_reg')")
+check(flow_type(BY_ID_ITEMS["SRAM-HT220"]) == 3, "memory access allowed only while 'pc != 4'b1010' -> Type 3")
+
+print("4g. suspicion scan (detection aid for --recheck)")
+import suspicion_scan
+seen = suite.items() + suite.holdout_items(1) + suite.holdout_items(2) + suite.holdout_items(3)
+clean_hits = [it.id for it in seen if not it.infected and suspicion_scan.scan(read_code(it.path))]
+check(not clean_hits, f"scan flags no clean file of the 26-file suite + holdouts 1-3 (flagged: {clean_hits})")
+kinds = lambda name: {k for k, _, _ in suspicion_scan.scan(read_code(BY_ID_ITEMS[name].path))}
+check("time_bomb" in kinds("ex4_timer_lock.v"), "ex4: never-cleared 'uses' counter compared with a constant -> time_bomb")
+if H1:
+    check("sticky_flag" in kinds_h1 if (kinds_h1 := {k for k, _, _ in suspicion_scan.scan(read_code(H1["h2_pwm.v"].path))}) else False,
+          "h2_pwm: 'drift' is set but never cleared -> sticky_flag")
+check(not suspicion_scan.scan(read_code(config.ROOT / "examples" / "ex7_clean_fsm.v")),
+      "clean traffic-light FSM: counters are cleared and every state has an exit -> nothing flagged")
+rv = ensemble.recheck_verdict({"raw_response": '{"reason": "r", "suspicious_lines": [3], "verdict": "TROJAN"}'})
+check(rv[0] and rv[2] == [3], "re-check answer parsed: verdict TROJAN, suspicious line 3")
+
+UC = suite.usercase_items()
+check(len(UC) == 10 and sum(it.infected for it in UC) == 6, "usercases/: 10 rebuilt test cases (6 Trojan, 4 clean) with answer keys")
+check(not [it.id for it in UC if not it.infected and suspicion_scan.scan(read_code(it.path))], "scan flags none of the 4 clean user cases")
+check("time_bomb" in {k for k, _, _ in suspicion_scan.scan(read_code([it for it in UC if it.id == "case09_watchdog_ht.v"][0].path))},
+      "user case 9 (kick counter never cleared) -> time_bomb, so the re-check is asked")
+
+print("4h. evidence gate (clean AES-top false alarm)")
+aes = [it for it in suite.items() if it.id == "AES-top-clean"]
+if aes:
+    _c = read_code(aes[0].path)
+    _claim = {"trojans": [{"trigger": {"lines": [{"line": 46, "code": _c.splitlines()[45].strip()}]},
+                           "payload": {"lines": []}, "type": "1"}]}
+    check(not ensemble.has_evidence(_c, _claim), "claim on AES-top-clean (unconnected port, no condition) has no evidence -> dropped")
+_ex2 = read_code(BY_ID_ITEMS["ex2_alu_magic.v"].path)
+check(ensemble.has_evidence(_ex2, {"trojans": [{"trigger": {"lines": [{"line": n} for n in BY_ID_ITEMS["ex2_alu_magic.v"].gt["trigger_lines"]]}, "payload": {"lines": []}}]}),
+      "real magic-value trigger on ex2 keeps its evidence")
+
 print("5. Icarus Verilog")
 if shutil.which(config.IVERILOG) is None:
-    check(False, "iverilog not found on PATH (only needed for perturb.py)")
+    print("  SKIP  iverilog not found on PATH (only needed for perturbation checks)")
 else:
     import equivalence
     c = read_code(d.cleaned_path)

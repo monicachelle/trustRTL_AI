@@ -5,8 +5,7 @@ Run the paper's detection experiment on ALL 14 GHOST designs and write a profess
   python run_benchmark.py --report-only      # only rebuild the report from saved results
   python run_benchmark.py --overwrite        # re-query every design (new single run)
 
-Output:  results/benchmark_report.html   (open in a browser; Ctrl+P -> "Save as PDF")
-         results/benchmark_summary.json
+Output:  timestamped report and summary under results/evolution/<run>/ by default.
 
 Each design is sent once with Prompt 4 + Listing 10 (paper Section III-C) and compared with
 the real Trojan of that design. Metrics are the paper's (Section IV); the comparison table
@@ -17,11 +16,14 @@ import html
 import json
 import platform
 from datetime import datetime
+from pathlib import Path
 
 import config
 import metrics
+import prompts
 import report
-from dataset import DESIGNS, TRIGGER_GROUPS, read_lines
+import type_rules
+from dataset import DESIGNS, TRIGGER_GROUPS, read_code, read_lines
 from evaluate import PAPER
 
 E = html.escape
@@ -68,18 +70,30 @@ def main():
     ap.add_argument("--designs", nargs="*")
     ap.add_argument("--enhanced", action="store_true",
                     help="enhanced mode: numbered lines, forced JSON, temperature 0 (NOT the paper's setting)")
+    ap.add_argument("--output-dir", type=Path,
+                    help="directory for this run's answers/reports (default: new results/evolution run; "
+                         "--report-only defaults to results)")
     args = ap.parse_args()
     import detect
     tag = "_enhanced" if args.enhanced else ""
+    if args.output_dir:
+        output_root = args.output_dir
+    elif args.report_only:
+        output_root = config.RESULTS_DIR
+    else:
+        run_stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        output_root = config.RESULTS_DIR / "evolution" / f"benchmark_{run_stamp}"
+    output_root.mkdir(parents=True, exist_ok=True)
 
     if not args.report_only:
         print(f"Running the detection engine on {len(args.designs or DESIGNS)} designs with {config.MODEL_NAME} "
               f"[{'ENHANCED' if args.enhanced else 'PAPER'} mode] "
               f"(designs that already have a saved result are skipped; --overwrite to redo)\n")
-        detect.run("baseline", args.designs, overwrite=args.overwrite, enhanced=args.enhanced)
+        detect.run("baseline", args.designs, overwrite=args.overwrite, enhanced=args.enhanced,
+                   output_root=output_root)
 
     gt = json.loads((config.GT_DIR / "baseline_gt.json").read_text(encoding="utf-8"))
-    res_dir = detect.results_dir("baseline", args.enhanced)
+    res_dir = detect.results_dir("baseline", args.enhanced, output_root)
     rows, evs, missing = [], [], []
     for d in DESIGNS:
         rp = res_dir / f"{d.ht_id}.json"
@@ -89,6 +103,8 @@ def main():
         # re-parse with the current parser so old results benefit from parser fixes
         from parsing import parse_detection_json
         parsed, err = parse_detection_json(res.get("raw_response", ""))
+        if args.enhanced and config.TYPE_RULES and not err:
+            parsed = type_rules.apply(parsed, read_code(d.cleaned_path))
         res["parsed"], res["parse_error"] = parsed, err
         fl = read_lines(d.cleaned_path)
         a = report.assess(d, gt[d.ht_id], parsed, err, fl, res)
@@ -113,14 +129,17 @@ def main():
          "<h1>TrustRTL &mdash; Hardware Trojan Detection Benchmark Report</h1>",
          "<p class='sub'>Based on Faruque, Jamieson, Patooghy &amp; Badawy, <i>TrojanWhisper: Evaluating "
          "Pre-Trained LLMs to Detect and Localize Hardware Trojans</i>, IEEE Access 14 (2026), "
-         "DOI 10.1109/ACCESS.2026.3663556 &mdash; single-model (Llama 3.1) reproduction.</p>",
+         f"DOI 10.1109/ACCESS.2026.3663556 &mdash; single-model run with {E(str(model))} "
+         f"({'enhanced mode, not the paper setting' if args.enhanced else 'paper prompt and settings'}).</p>",
          "<h2>1. Experimental setup</h2><table class='kv'>",
          f"<tr><td>Model</td><td>{E(str(model))} (backend: {E(config.BACKEND)})</td></tr>",
          f"<tr><td>Paper's model</td><td>llama-3.1-70b-versatile via Groq (Table 4)"
          + ("" if is_70b else " &mdash; <b>this run uses a smaller model</b>, see section 7") + "</td></tr>",
          (f"<tr><td>Mode</td><td><b>ENHANCED</b> (improvement over the paper, NOT the paper's setting): "
           f"code shown with line numbers, answer forced to the Prompt 4 JSON schema, temperature "
-          f"{config.ENHANCED_TEMPERATURE}</td></tr>" if args.enhanced else
+          f"{config.ENHANCED_TEMPERATURE}"
+          f"{'; Trojan type decided from the payload code (type_rules.py)' if config.TYPE_RULES else ''}"
+          f"</td></tr>" if args.enhanced else
           "<tr><td>Mode</td><td><b>PAPER</b> &mdash; exactly the paper's prompt and settings</td></tr>"),
          f"<tr><td>Generation settings</td><td>temperature {config.ENHANCED_TEMPERATURE if args.enhanced else config.TEMPERATURE}, "
          f"top-p {config.TOP_P}, max output {config.MAX_OUTPUT_TOKENS} tokens, single run per design"
@@ -164,10 +183,10 @@ def main():
                  f"<td class='n'>{report.fmt(r['AC'])} / {p['AC']:.2f}</td><td class='n'>{report.fmt(r['TCCA'], 3)} / {p['TCCA']:.3f}</td></tr>")
     h.append("</table>")
 
-    if args.enhanced and (config.RESULTS_DIR / "baseline").exists():
+    if args.enhanced and (output_root / "baseline").exists():
         pev = []
         for d in DESIGNS:
-            rp = config.RESULTS_DIR / "baseline" / f"{d.ht_id}.json"
+            rp = output_root / "baseline" / f"{d.ht_id}.json"
             if rp.exists():
                 from parsing import parse_detection_json
                 rr = json.loads(rp.read_text(encoding="utf-8"))
@@ -267,8 +286,11 @@ def main():
           ("" if is_70b else f"<li><b>Model size.</b> The paper used Llama 3.1 <b>70B</b>; this run used "
            f"<b>{E(str(model))}</b>, chosen because of available memory. Smaller models follow the output format less "
            "reliably and localise Trojans less precisely, so lower scores than the paper are expected.</li>"),
-          "<li><b>Randomness.</b> Temperature is 1.0 (paper Table 4): repeating the run gives slightly different answers. "
-          "The paper also reports one run per design.</li>",
+          (f"<li><b>Randomness.</b> Enhanced mode uses temperature {config.ENHANCED_TEMPERATURE}, so repeated runs give "
+           "(nearly) the same answer; this is NOT the paper's setting (1.0). One run per design.</li>"
+           if args.enhanced else
+           "<li><b>Randomness.</b> Temperature is 1.0 (paper Table 4): repeating the run gives slightly different answers. "
+           "The paper also reports one run per design.</li>"),
           "<li><b>Ground-truth lines.</b> The paper does not publish trigger/payload line labels. For AES-HT110, AES-HT220, "
           "SRAM-HT110 and UART-HT200 they follow the paper's own listing descriptions; the other ten are drafted "
           "(file <code>ground_truth/baseline_gt.json</code>). Line metrics (TLC, PLC, AC) depend on them.</li>",
@@ -277,10 +299,19 @@ def main():
           "Trojan by chance and count as a detection; check the per-design sections, where every flagged line is shown.</li>"
           "</ul></body></html>"]
 
-    out = config.RESULTS_DIR / f"benchmark_report{tag}.html"
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    out = output_root / f"benchmark_report{tag}_{stamp}.html"
     out.write_text("\n".join(h), encoding="utf-8")
-    (config.RESULTS_DIR / f"benchmark_summary{tag}.json").write_text(json.dumps(
-        {"model": model, "aggregate": agg, "confidence": conf, "cost": cost, "json_compliant": n_json,
+    summary_path = output_root / f"benchmark_summary{tag}_{stamp}.json"
+    summary_path.write_text(json.dumps(
+        {"run": {"created_at": datetime.now().astimezone().isoformat(), "model": model,
+                 "backend": config.BACKEND, "mode": "enhanced" if args.enhanced else "paper",
+                 "prompt_revision": prompts.PROMPT_REVISION,
+                 "temperature": config.ENHANCED_TEMPERATURE if args.enhanced else config.TEMPERATURE,
+                 "top_p": config.TOP_P, "max_output_tokens": config.MAX_OUTPUT_TOKENS,
+                 "ollama_num_ctx": config.OLLAMA_NUM_CTX if config.BACKEND == "ollama" else None,
+                 "design_ids": [r["d"].ht_id for r in rows]},
+         "model": model, "aggregate": agg, "confidence": conf, "cost": cost, "json_compliant": n_json,
          "designs": [{"id": r["d"].ht_id, "detected": r["a"]["detected"], "TP": r["a"]["ev"].tp, "FP": r["a"]["ev"].fp,
                       "FN": r["a"]["ev"].fn, "format": r["fmt"], "TLC": r["a"]["TLC"], "PLC": r["a"]["PLC"],
                       "AC": r["a"]["AC"]} for r in rows]}, indent=2, default=str), encoding="utf-8")
@@ -292,7 +323,7 @@ def main():
     print(f"\nDetected {A['TP']}/{A['k']}, false alarms {A['FP']}, missed {A['FN']}, "
           f"TLC {report.fmt(A['TLC'])}, PLC {report.fmt(A['PLC'])}, AC {report.fmt(A['AC'])}, TCCA {report.fmt(A['TCCA'], 3)}")
     print(f"Paper (Llama 3.1 70B): detected 14/14, false alarms 4, TLC 0.72, PLC 0.33, AC 0.87, TCCA 0.444")
-    print(f"\nReport: {out}\n(open it in your browser; Ctrl+P -> Save as PDF for submission)")
+    print(f"\nReport: {out}\nSummary: {summary_path}\n(open report in your browser; Ctrl+P -> Save as PDF for submission)")
 
 
 if __name__ == "__main__":

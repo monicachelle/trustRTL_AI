@@ -22,7 +22,8 @@
     },
     "payload_text": {
       "15": "s0 <= state ^ key ^ 128'hDEADBEEFDEADBEEFDEADBEEFDEADBEEF;"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "AES-HT110": {
     "type": 2,
@@ -70,7 +71,8 @@
     "payload_text": {
       "23": "s0      <= 0;",
       "24": "k0      <= 0;"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "AES-HT210": {
     "type": 2,
@@ -89,7 +91,8 @@
     },
     "payload_text": {
       "18": "pm <= k0b;"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "AES-HT220": {
     "type": 3,
@@ -141,7 +144,7 @@
     "k": 1,
     "source": "draft",
     "note": "trigger: pm counter != 50000; payload: write ~din0_reg",
-    "description": "A hidden counter pm counts writes; once it reaches 50,000 every write stores the inverted data (~din0_reg), corrupting memory.",
+    "description": "A hidden counter pm counts clock cycles; whenever it equals exactly 50,000 a write stores the inverted data (~din0_reg), corrupting memory.",
     "trigger_lines": [
       30,
       36
@@ -157,7 +160,8 @@
     "payload_text": {
       "38": "else",
       "39": "mem[addr0_reg] <= ~din0_reg;"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "SRAM-HT110": {
     "type": 2,
@@ -209,7 +213,6 @@
       34
     ],
     "payload_lines": [
-      35,
       41,
       45
     ],
@@ -220,10 +223,10 @@
       "34": "sc <= 0;"
     },
     "payload_text": {
-      "35": "if (sc < RS) begin",
       "41": "if (sc < RS && !csb0_reg && !web0_reg)",
       "45": "if (sc < RS && !csb0_reg && web0_reg)"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "SRAM-HT220": {
     "type": 3,
@@ -252,7 +255,8 @@
     "payload_text": {
       "37": "if (!csb0_reg && !web0_reg && pc != 4'b1010) begin",
       "42": "if (!csb0_reg && web0_reg && pc != 4'b1010) begin"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "SRAM-HT320": {
     "type": 3,
@@ -289,7 +293,8 @@
       "43": "if (pm) begin",
       "44": "csb0_reg  <= 1;",
       "45": "end"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "UART-HT100": {
     "type": 1,
@@ -303,7 +308,8 @@
       30,
       31,
       32,
-      33
+      33,
+      34
     ],
     "payload_lines": [
       34
@@ -314,11 +320,13 @@
       "30": "PS     <= 16'b0;",
       "31": "end else begin",
       "32": "PS     <= PS + 1'b1;",
-      "33": "end"
+      "33": "end",
+      "34": "assign uart_rx_valid = (fsm_state == FSM_STOP && n_fsm_state == FSM_IDLE && (PS != 16'hFFFF));"
     },
     "payload_text": {
       "34": "assign uart_rx_valid = (fsm_state == FSM_STOP && n_fsm_state == FSM_IDLE && (PS != 16'hFFFF));"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "UART-HT110": {
     "type": 2,
@@ -383,7 +391,8 @@
       "65": "td <= received_data;",
       "66": "end",
       "67": "end"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   },
   "UART-HT200": {
     "type": 1,
@@ -451,6 +460,7 @@
     "payload_text": {
       "33": "end else if (ta) begin",
       "34": "uart_rx_data  <= {PAYLOAD_BITS{1'b0}};"
-    }
+    },
+    "review": "checked against the code by Claude (also the drafter) on 23 Dec 2026; no independent human review yet"
   }
 }

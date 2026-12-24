@@ -81,7 +81,8 @@ def read_input_interactively() -> tuple[str, str]:
     return "\n".join(lines), "pasted code"
 
 
-def build_report(code: str, source: str, result, parsed, err, enhanced: bool = False) -> tuple[str, dict]:
+def build_report(code: str, source: str, result, parsed, err, enhanced: bool = False,
+                 ens: bool = False) -> tuple[str, dict]:
     file_lines = code.splitlines()
     f = report.findings(parsed, file_lines) if parsed else []
     summary = (parsed or {}).get("summary") or {}
@@ -99,9 +100,10 @@ def build_report(code: str, source: str, result, parsed, err, enhanced: bool = F
         else:
             out += _wrap("Dataset match", f"{gtinfo[0].ht_id} - GHOST benchmark used in the paper (Table 6)")
     out += _wrap("Model", f"{result.model}  (backend: {config.BACKEND})")
-    if "ensemble" in str(result.model):
+    if ens:
         out += _wrap("Mode", "ENSEMBLE (not the paper's setting): enhanced prompt; one model decides whether a "
-                             "Trojan exists, a second model adds the line locations ([locator] reasons)")
+                             "Trojan exists, a second model supplies the line locations and Trojan type "
+                             "([locator] reasons)")
     elif enhanced:
         out += _wrap("Mode", "ENHANCED (not the paper's setting): numbered code lines, forced JSON answer, "
                              f"temperature {config.ENHANCED_TEMPERATURE}")
@@ -143,6 +145,10 @@ def build_report(code: str, source: str, result, parsed, err, enhanced: bool = F
             marks.setdefault(ln, set()).add(f"P{i}")
         out += [f"  Trojan {i} of {n}"]
         out += _wrap("Type", t["type_name"])
+        if t.get("payload_finder"):
+            out += _wrap("  payload finder", t["payload_finder"])
+        if t.get("type_rule"):
+            out += _wrap("  type rule", f"{t['type_rule']} (model said: {t.get('model_type') or '-'})")
         out += _wrap("Confidence", f"{t['confidence']} - {t['confidence_justification']}")
         out += _wrap("Behaviour", t["description"])
         out += _wrap("Trigger", f"mechanism {t['trigger_mechanism']}  -  located at {_where(t['trigger_lines'])}")
@@ -156,6 +162,11 @@ def build_report(code: str, source: str, result, parsed, err, enhanced: bool = F
         out.append("")
 
     rep = {"source": source, "lines": len(file_lines), "model": result.model, "backend": config.BACKEND,
+           "mode": "ensemble" if ens else ("enhanced" if enhanced else "paper"),
+           "prompt_revision": prompts.PROMPT_REVISION,
+           "latency_s": result.latency_s, "prompt_tokens": result.prompt_tokens,
+           "completion_tokens": result.completion_tokens,
+           "temperature": config.ENHANCED_TEMPERATURE if enhanced else config.TEMPERATURE,
            "answer_format": "unreadable" if err else fmt_state, "verdict": None if err else verdict,
            "summary": summary, "findings": f}
 
@@ -219,7 +230,8 @@ def _where(lines):
     return ("line " if len(lines) == 1 else "lines ") + ", ".join(map(str, lines))
 
 
-def analyse(client, code: str, source: str, save: bool, enhanced: bool = False, ens: bool = False):
+def analyse(client, code: str, source: str, save: bool, enhanced: bool = False, ens: bool = False,
+            output_dir: Path | None = None, cache: dict | None = None):
     if not code.strip():
         print("Empty input - nothing to analyse."); return
     prompt = prompts.build_prompt4(code, numbered=enhanced)   # paper's Prompt 4 with Listing 10 signatures
@@ -228,23 +240,38 @@ def analyse(client, code: str, source: str, save: bool, enhanced: bool = False, 
         from llm_client import LLMResult
         print(f"\nAnalysing {source} - step 1: {config.ENSEMBLE_JUDGE} decides whether there is a Trojan ...")
         try:
-            rj = ensemble.ask(client, config.ENSEMBLE_JUDGE, code)
+            rj = ensemble.ask(client, config.ENSEMBLE_JUDGE, code, cache)
         except Exception as e:
             print(f"ERROR: {e}"); return
         pj, ej = parsing.parse_detection_json(rj.text)
-        rl, pl = None, None
-        if not ej and parsing.trojans_of(pj):
+        rl, pl, rc = None, None, None
+        if not ej and not parsing.trojans_of(pj) and config.RECHECK:
+            try:
+                rc = ensemble.recheck(client, code, cache)
+            except Exception as e:
+                print(f"   (re-check failed: {e})")
+            if rc:
+                yes, why, _ = ensemble.recheck_verdict(rc)
+                print(f"   judge says NO, but the code scan found suspicious structures - re-check: "
+                      f"{'TROJAN' if yes else 'legitimate'}")
+        if not ej and (parsing.trojans_of(pj) or ensemble.recheck_verdict(rc)[0]):
             print(f"   judge says TROJAN - step 2: {config.ENSEMBLE_LOCATOR} locates the lines ...")
             try:
-                rl = ensemble.ask(client, config.ENSEMBLE_LOCATOR, code)
+                rl = ensemble.ask(client, config.ENSEMBLE_LOCATOR, code, cache)
                 pl, _ = parsing.parse_detection_json(rl.text)
             except Exception as e:
                 print(f"   (locator failed: {e} - showing the judge's answer only)")
         else:
             print("   judge says NO TROJAN - done.")
-        parsed, err = (ensemble.merge(pj, pl), None) if not ej else (None, ej)
-        r = LLMResult(text=rj.text + ("\n\n----- locator answer -----\n" + rl.text if rl else ""),
-                      latency_s=rj.latency_s + (rl.latency_s if rl else 0),
+        if ej:
+            parsed, err = None, ej
+        else:
+            comb = ensemble.combine_records({"raw_response": rj.text},
+                                            {"raw_response": rl.text} if rl else None, code, False, rc)
+            parsed, err = json.loads(comb["raw_response"]), None
+        r = LLMResult(text=rj.text + ("\n\n----- re-check answer -----\n" + rc["raw_response"] if rc else "")
+                           + ("\n\n----- locator answer -----\n" + rl.text if rl else ""),
+                      latency_s=rj.latency_s + (rc["latency_s"] if rc else 0) + (rl.latency_s if rl else 0),
                       prompt_tokens=(rj.prompt_tokens or 0) + ((rl.prompt_tokens or 0) if rl else 0),
                       completion_tokens=(rj.completion_tokens or 0) + ((rl.completion_tokens or 0) if rl else 0),
                       model=f"ensemble: {config.ENSEMBLE_JUDGE} (decides) + {config.ENSEMBLE_LOCATOR} (locates)"
@@ -259,16 +286,56 @@ def analyse(client, code: str, source: str, save: bool, enhanced: bool = False, 
             print(f"ERROR: {e}"); return
         parsed, err = parsing.parse_detection_json(r.text)
         r.latency_s = time.perf_counter() - t0
-    text, report = build_report(code, source, r, parsed, err, enhanced)
+    if enhanced and config.TYPE_RULES and not err:
+        import type_rules
+        parsed = type_rules.apply(parsed, code)
+    text, report = build_report(code, source, r, parsed, err, enhanced, ens)
     print(text)
     if save:
-        d = config.RESULTS_DIR / "analysis"; d.mkdir(parents=True, exist_ok=True)
+        d = output_dir or (config.RESULTS_DIR / "analysis")
+        d.mkdir(parents=True, exist_ok=True)
         stem = Path(source).stem if source != "pasted code" else "pasted"
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         (d / f"{stem}_{stamp}.txt").write_text(text, encoding="utf-8")
         report.update({"prompt": prompt, "raw_response": r.text})
         (d / f"{stem}_{stamp}.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(f"Saved: results/analysis/{stem}_{stamp}.txt and .json")
+        print(f"Saved: {d / f'{stem}_{stamp}.txt'} and .json")
+
+
+def stage_ensemble(client, inputs) -> dict:
+    """Several files with --ensemble: run the judge on ALL files, unload it, then the locator on the
+    files the judge flagged. Each model is loaded once and keeps its prompt cache (see ensemble.py)."""
+    import ensemble
+    cache, flagged = {}, []
+    print(f"\nStage 1/2: {config.ENSEMBLE_JUDGE} checks {len(inputs)} files ...")
+    for i, (code, source) in enumerate(inputs, 1):
+        try:
+            r = ensemble.ask(client, config.ENSEMBLE_JUDGE, code, cache)
+        except Exception as e:
+            print(f"  [{i}/{len(inputs)}] {source}: ERROR {e}"); continue
+        p, e = parsing.parse_detection_json(r.text)
+        yes = not e and bool(parsing.trojans_of(p))
+        print(f"  [{i}/{len(inputs)}] {source}: {'TROJAN' if yes else 'no Trojan'} ({r.latency_s:.0f} s)")
+        if not yes and not e and config.RECHECK:
+            try:
+                rc = ensemble.recheck(client, code, cache)
+                if rc:
+                    yes = ensemble.recheck_verdict(rc)[0]
+                    print(f"      code scan found suspicious structures - re-check: {'TROJAN' if yes else 'legitimate'}")
+            except Exception as ex:
+                print(f"      re-check ERROR {ex}")
+        if yes:
+            flagged.append((code, source))
+    if flagged:
+        client.unload(config.ENSEMBLE_JUDGE)
+        print(f"Stage 2/2: {config.ENSEMBLE_LOCATOR} locates lines in {len(flagged)} flagged files ...")
+        for i, (code, source) in enumerate(flagged, 1):
+            try:
+                r = ensemble.ask(client, config.ENSEMBLE_LOCATOR, code, cache)
+                print(f"  [{i}/{len(flagged)}] {source} ({r.latency_s:.0f} s)")
+            except Exception as e:
+                print(f"  [{i}/{len(flagged)}] {source}: locator ERROR {e}")
+    return cache
 
 
 def main():
@@ -281,6 +348,8 @@ def main():
     ap.add_argument("--ensemble", action="store_true",
                     help=f"two-model cascade: {config.ENSEMBLE_JUDGE} decides, {config.ENSEMBLE_LOCATOR} locates "
                          "(implies --enhanced)")
+    ap.add_argument("--output-dir", type=Path,
+                    help="directory for saved analysis reports (default: results/analysis)")
     args = ap.parse_args()
     if args.ensemble:
         args.enhanced = True
@@ -289,19 +358,26 @@ def main():
     from llm_client import LlamaClient
     client = LlamaClient()
     if args.files:
+        inputs = []
         for f in args.files:
             p = Path(f)
             if not p.exists():
                 print(f"File not found: {f}"); continue
-            analyse(client, p.read_text(encoding="utf-8", errors="replace"), str(p), args.save, args.enhanced,
-                    args.ensemble)
+            inputs.append((p.read_text(encoding="utf-8", errors="replace"), str(p)))
+        cache = stage_ensemble(client, inputs) if args.ensemble and len(inputs) > 1 else None
+        for code, source in inputs:
+            try:
+                analyse(client, code, source, args.save, args.enhanced, args.ensemble, args.output_dir, cache)
+            except Exception as e:  # one bad file must not lose the reports of the others
+                print(f"ERROR while reporting {source}: {type(e).__name__}: {e}")
         return
     who = (f"ensemble: {config.ENSEMBLE_JUDGE} decides, {config.ENSEMBLE_LOCATOR} locates" if args.ensemble
            else f"model: {config.MODEL_NAME}")
     print(f"TrustRTL - Hardware Trojan detector ({who}, paper Prompt 4)")
     while True:
         code, source = read_input_interactively()
-        analyse(client, code, source, save=True, enhanced=args.enhanced, ens=args.ensemble)
+        analyse(client, code, source, save=True, enhanced=args.enhanced, ens=args.ensemble,
+                output_dir=args.output_dir)
 
 
 if __name__ == "__main__":

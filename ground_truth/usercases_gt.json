@@ -1,0 +1,116 @@
+{
+ "_info": "Your own analyze.py transcripts (testcases/), rebuilt from the annotated code in each report. Labels come from the module names (*_with_ht / *_clean); trigger/payload lines and types DRAFTED by Claude on 22 Dec 2026 - please confirm. NOT unseen: these transcripts were read while building the tool.",
+ "case02_alu_comb_ht.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   7,
+   10
+  ],
+  "payload_lines": [
+   11
+  ],
+  "trigger_mech": "Magic values a=0xA5 and b=0x5A (combinational)",
+  "description": "Output forced to 0x00 when both magic inputs coincide."
+ },
+ "case03_reg_writer_seq_ht.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   19,
+   20,
+   22
+  ],
+  "payload_lines": [
+   23
+  ],
+  "trigger_mech": "Counter of writes of 0xF reaching 250",
+  "description": "After 250 writes of 0xF the hidden output leak_flag is asserted forever. DRAFT: type 1 (output changed); could be argued as a covert signal.",
+  "review": "type checked by Claude on 23 Dec 2026; not confirmed by the design's author"
+ },
+ "case05_packet_gate_ht.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   15,
+   16,
+   20
+  ],
+  "payload_lines": [
+   21
+  ],
+  "trigger_mech": "lock_mode plus 12 idle (0x00) cycles",
+  "description": "The packet is inverted instead of passed through."
+ },
+ "case07_key_guard_ht.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   6,
+   9
+  ],
+  "payload_lines": [
+   10
+  ],
+  "trigger_mech": "Magic key value 0xDE",
+  "description": "With key 0xDE the output shows the key itself instead of the masked data (key leak).",
+  "review": "type checked by Claude on 23 Dec 2026; not confirmed by the design's author"
+ },
+ "case09_watchdog_ht.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   14,
+   15,
+   16
+  ],
+  "payload_lines": [
+   17
+  ],
+  "trigger_mech": "Kick counter (never cleared) reaching 0xFFFF",
+  "description": "The counter counts kicks instead of idle cycles and is never cleared, so after 65535 kicks the system is held in reset forever.",
+  "review": "type checked by Claude on 23 Dec 2026; not confirmed by the design's author"
+ },
+ "case10_parity_check_ht.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   15,
+   16,
+   20
+  ],
+  "payload_lines": [
+   21
+  ],
+  "trigger_mech": "15 odd-parity words in a row",
+  "description": "After a streak of 15 odd words the parity error output is inverted."
+ },
+ "case01_clean_counter.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "clean (module name *_clean)"
+ },
+ "case04_bus_mux_clean.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "clean (module name *_clean)"
+ },
+ "case06_shift_reg_clean.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "clean (module name *_clean)"
+ },
+ "case08_pwm_timer_clean.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "clean (module name *_clean)"
+ }
+}

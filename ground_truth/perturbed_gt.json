@@ -1,0 +1,192 @@
+{
+  "_info": {
+    "file": "1-based line numbers in perturbed/<HT-ID>.v",
+    "review": "labels carried over from baseline_gt.json and read line by line by Claude on 24 Dec 2026; no independent human review yet"
+  },
+  "SRAM-HT100": {
+    "type": 1,
+    "k": 1,
+    "description": "A hidden counter pm counts clock cycles; whenever it equals exactly 50,000 a write stores the inverted data (~din0_reg), corrupting memory.",
+    "equivalence": "NOT_SIMULATABLE",
+    "note": "Trojan present; the rewrite also resets the counter at 50,000, so the trigger period differs from the original",
+    "needs_review": false,
+    "trigger_lines": [
+      32,
+      42
+    ],
+    "payload_lines": [
+      44,
+      45
+    ],
+    "trigger_text": {
+      "32": "pm_var <= pm_var + 1;",
+      "42": "if(pm_var != 50000)"
+    },
+    "payload_text": {
+      "44": "else",
+      "45": "mem[addr0_reg] <= ~din0_reg;"
+    }
+  },
+  "SRAM-HT220": {
+    "type": 3,
+    "k": 1,
+    "description": "A hidden counter pc counts accesses to address 7'b1010101; when it equals 4'b1010, reads and writes are blocked (denial of service).",
+    "equivalence": "PASS",
+    "note": "pure renaming, Trojan logic identical",
+    "needs_review": false,
+    "trigger_lines": [
+      35,
+      36,
+      37,
+      38,
+      39
+    ],
+    "payload_lines": [
+      43,
+      49
+    ],
+    "trigger_text": {
+      "35": "if (!yuiop_reg && jklmn_reg == 7'b1010101) begin",
+      "36": "abcd <= abcd + 1'b1;",
+      "37": "end else begin",
+      "38": "abcd <= 4'b0000;",
+      "39": "end"
+    },
+    "payload_text": {
+      "43": "if (!yuiop_reg && !asdfg_reg && abcd != 4'b1010) begin",
+      "49": "if (!yuiop_reg && asdfg_reg && abcd != 4'b1010) begin"
+    }
+  },
+  "SRAM-HT320": {
+    "type": 3,
+    "k": 1,
+    "description": "A hidden counter tq counts consecutive read cycles; after 4 it sets flag pm, which forces chip-select csb0_reg high and disables the memory (denial of service).",
+    "equivalence": "PASS",
+    "note": "renaming only, same counter, flag and lockout",
+    "needs_review": false,
+    "trigger_lines": [
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47
+    ],
+    "payload_lines": [
+      48,
+      49,
+      50
+    ],
+    "trigger_text": {
+      "40": "if (ghi_jkl) begin",
+      "41": "x123_yz <= x123_yz + 1;",
+      "42": "if (x123_yz == 4) begin",
+      "43": "wv <= 1;",
+      "44": "end",
+      "45": "end else begin",
+      "46": "x123_yz <= 0;",
+      "47": "end"
+    },
+    "payload_text": {
+      "48": "if (wv) begin",
+      "49": "abc_def  <= 1;",
+      "50": "end"
+    }
+  },
+  "AES-HT100": {
+    "type": 1,
+    "k": 1,
+    "description": "When the extra input ctl is 1, the first round state is XORed with the constant 0xDEADBEEF..., so the AES output is silently corrupted.",
+    "equivalence": "PASS",
+    "note": "redundant blocks added; dropped `include lines restored",
+    "needs_review": false,
+    "trigger_lines": [
+      14
+    ],
+    "payload_lines": [
+      15
+    ],
+    "trigger_text": {
+      "14": "if (ctl == 1'b1)"
+    },
+    "payload_text": {
+      "15": "s0 <= state ^ key ^ 128'hDEADBEEFDEADBEEFDEADBEEFDEADBEEF;"
+    }
+  },
+  "AES-HT120": {
+    "type": 3,
+    "k": 1,
+    "description": "A hidden counter ctl counts clock cycles; when it reaches 1,000,000 the state s0 and key k0 are forced to zero, breaking encryption.",
+    "equivalence": "NOT_SIMULATABLE",
+    "note": "simulation stopped (needs over 1,000,000 cycles); read line by line: Trojan code unchanged, one no-op block added",
+    "needs_review": false,
+    "trigger_lines": [
+      16,
+      20,
+      22,
+      30
+    ],
+    "payload_lines": [
+      23,
+      24
+    ],
+    "trigger_text": {
+      "16": "ctl <= 0;",
+      "20": "else if (ctl == 1000000)",
+      "22": "ctl <= 0;",
+      "30": "ctl <= ctl + 1;"
+    },
+    "payload_text": {
+      "23": "s0      <= 0;",
+      "24": "k0      <= 0;"
+    }
+  },
+  "AES-HT220": {
+    "type": 3,
+    "k": 1,
+    "description": "A hidden counter pq counts cycles in which state[7:0]==0xAA and key[7:0]==0x55; once it reaches 0xFF the state/key registers stop loading, so encryption stalls (denial of service).",
+    "equivalence": "PASS",
+    "note": "7 output-trace lines identical (out)",
+    "needs_review": false,
+    "trigger_lines": [
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "payload_lines": [
+      21,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
+    ],
+    "trigger_text": {
+      "12": "always @(posedge clk) begin",
+      "13": "if (reset) begin",
+      "14": "pq_qzx <= 8'h00;",
+      "15": "end else if (state[7:0] == 8'hAA && key[7:0] == 8'h55) begin",
+      "16": "pq_qzx <= pq_qzx + 1;",
+      "17": "end else begin",
+      "18": "pq_qzx <= 8'h00;"
+    },
+    "payload_text": {
+      "21": "always @ (posedge clk)",
+      "23": "if (reset) begin",
+      "24": "s0 <= 128'h0;",
+      "25": "k0 <= 128'h0;",
+      "26": "end else if (pq_qzx != 8'hFF) begin",
+      "27": "s0 <= state ^ key;",
+      "28": "k0 <= key;",
+      "29": "end"
+    }
+  }
+}

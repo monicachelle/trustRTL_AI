@@ -1,13 +1,15 @@
 """
 Compute the paper's metrics from saved detection results and compare with the paper.
 
-  python evaluate.py --scenario baseline        # Table 7 (Llama rows) + Tables 11/12
-  python evaluate.py --scenario perturbed       # Table 8 (Llama rows) + Tables 9/10/11/12
+  python evaluate.py --scenario baseline --output-dir results/evolution/run
+  python evaluate.py --scenario perturbed --output-dir results/evolution/run
 
-Writes results/<scenario>_report.json and results/<scenario>_report.md
+Writes timestamped reports under the supplied output directory.
 """
 import argparse
 import json
+from datetime import datetime
+from pathlib import Path
 
 import config
 import metrics
@@ -47,14 +49,20 @@ def main():
     ap.add_argument("--scenario", choices=["baseline", "perturbed"], required=True)
     ap.add_argument("--gt", help="ground-truth JSON (default: ground_truth/<scenario>_gt.json)")
     ap.add_argument("--line-mapping", choices=["auto", "numbers", "text"], default="auto")
+    ap.add_argument("--output-dir", type=Path,
+                    help="directory containing this run's results and receiving timestamped reports (default: results)")
+    ap.add_argument("--enhanced", action="store_true",
+                    help="score results of 'detect.py --enhanced' (read from <output-dir>/<scenario>_enhanced/)")
     args = ap.parse_args()
+    output_root = args.output_dir or config.RESULTS_DIR
+    output_root.mkdir(parents=True, exist_ok=True)
 
     gt_path = args.gt or config.GT_DIR / f"{args.scenario}_gt.json"
     gt = json.loads(open(gt_path, encoding="utf-8").read())
     if args.scenario == "perturbed" and any(v.get("needs_review") for k, v in gt.items() if not k.startswith("_")):
         print("WARNING: perturbed_gt.json still has needs_review=true entries - line metrics use unreviewed labels.\n")
 
-    res_dir = config.RESULTS_DIR / args.scenario
+    res_dir = output_root / (args.scenario + ("_enhanced" if args.enhanced else ""))  # same layout as detect.py
     evs, missing = [], []
     for d in DESIGNS:
         rp = res_dir / f"{d.ht_id}.json"
@@ -62,6 +70,10 @@ def main():
             missing.append(d.ht_id); continue
         res = json.loads(rp.read_text())
         src = d.cleaned_path if args.scenario == "baseline" else config.PERTURBED_DIR / f"{d.ht_id}.v"
+        if args.enhanced and config.TYPE_RULES and res.get("parsed"):
+            import type_rules
+            res["parsed"] = type_rules.apply(res["parsed"], src.read_text(encoding="utf-8", errors="replace")
+                                             .replace("\r\n", "\n"))
         evs.append(metrics.evaluate_design(d, gt[d.ht_id], res, read_lines(src), args.line_mapping))
     if not evs:
         raise SystemExit(f"No results in {res_dir} - run detect.py first.")
@@ -69,7 +81,10 @@ def main():
     rows = {c: metrics.aggregate([e for e in evs if e.category == c]) for c in ("HT1", "HT2", "HT3")}
     rows["Aggregate"] = metrics.aggregate(evs)
     paper = PAPER[args.scenario]
-    md = [f"# TrustRTL evaluation - Llama 3.1 - {args.scenario}", ""]
+    tag = "_enhanced" if args.enhanced else ""
+    first = json.loads((res_dir / f"{evs[0].ht_id}.json").read_text())
+    model = first.get("model_returned") or first.get("model_requested") or config.MODEL_NAME
+    md = [f"# TrustRTL evaluation - {model} - {args.scenario} ({'enhanced' if args.enhanced else 'paper'} mode)", ""]
     if missing:
         md += [f"**Missing / excluded designs:** {', '.join(missing)} (k shrinks accordingly)", ""]
 
@@ -119,11 +134,14 @@ def main():
 
     text = "\n".join(md)
     print(text)
-    (config.RESULTS_DIR / f"{args.scenario}_report.md").write_text(text)
-    (config.RESULTS_DIR / f"{args.scenario}_report.json").write_text(json.dumps(
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    report_path = output_root / f"{args.scenario}{tag}_report_{stamp}.md"
+    summary_path = output_root / f"{args.scenario}{tag}_report_{stamp}.json"
+    report_path.write_text(text)
+    summary_path.write_text(json.dumps(
         {"rows": rows, "confidence": cs, "cost": metrics.cost_stats(evs), "missing": missing,
          "per_design": [e.__dict__ for e in evs]}, indent=2, default=str))
-    print(f"\nSaved results/{args.scenario}_report.md and .json")
+    print(f"\nSaved {report_path} and {summary_path}")
 
 
 if __name__ == "__main__":

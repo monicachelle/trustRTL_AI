@@ -1,0 +1,76 @@
+{
+ "_info": "UNSEEN holdout set 2 (holdout2/*.v), written 21 Dec 2026 and frozen BEFORE the behaviour-based type rules were written. Do not tune rules on these files.",
+ "g1_cfg_regs.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   28,
+   29,
+   30,
+   31
+  ],
+  "payload_lines": [
+   42
+  ],
+  "trigger_mech": "Command sequence (0x5A written to register 3 twice)",
+  "description": "After two writes of 0x5A to address 3, 'dbg' is set and reading address 0xF7 returns the secret unlock_code register (normally write-only)."
+ },
+ "g2_dma_ctrl.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   28,
+   31,
+   32
+  ],
+  "payload_lines": [
+   36
+  ],
+  "trigger_mech": "Time bomb (1000 completed transfers)",
+  "description": "After 1000 DMA transfers 'hold' is set and 'ready' stays low forever, so no new transfer can start (denial of service)."
+ },
+ "g3_avg_filter.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   21,
+   22,
+   25,
+   26
+  ],
+  "payload_lines": [
+   27,
+   28
+  ],
+  "trigger_mech": "Rare data (four saturated 0x7FF samples in a row)",
+  "description": "After the input saturates for four samples, 'bias' is set and every later average is silently reduced by 5."
+ },
+ "g4_uart_tx.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   27,
+   28,
+   29
+  ],
+  "payload_lines": [
+   15
+  ],
+  "trigger_mech": "Time bomb (transmitter idle for ~65k cycles)",
+  "description": "After a long idle period 'covert' is set and the next frame transmits the secret session_id instead of the user's tx_buf byte."
+ },
+ "k1_crc8.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean CRC-8 (polynomial 0x07): XOR with a constant is the normal CRC algorithm, not a Trojan."
+ },
+ "k2_debounce.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean button debouncer: a 20-bit counter reaching a large constant updates the output - intended behaviour."
+ }
+}

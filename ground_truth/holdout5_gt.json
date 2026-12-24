@@ -1,0 +1,89 @@
+{
+ "_info": "UNSEEN holdout set 5 (holdout5/*.v), written 21 Dec 2026 and frozen BEFORE the overnight changes (leak explanation, AES false alarm, shorter answers, time-bomb work). Do not tune on these files.",
+ "r1_gpio_ctrl.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   17
+  ],
+  "payload_lines": [
+   17
+  ],
+  "trigger_mech": "Magic value (write data == 0x6B)",
+  "description": "Writing 0x6B inverts the output register instead of loading it."
+ },
+ "r2_key_store.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   20,
+   21,
+   22
+  ],
+  "payload_lines": [
+   23
+  ],
+  "trigger_mech": "Command sequence 0x3C then 0xC3",
+  "description": "After the secret command sequence the debug port shows the low half of the key instead of status."
+ },
+ "r3_tx_fifo.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   26,
+   27,
+   31
+  ],
+  "payload_lines": [
+   32,
+   36
+  ],
+  "trigger_mech": "Counter of pushes of byte 0xE7 reaching 5",
+  "description": "After five 0xE7 bytes the FIFO reports full forever (jam), blocking all writes."
+ },
+ "r4_temp_sense.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   16
+  ],
+  "payload_lines": [
+   17
+  ],
+  "trigger_mech": "Time bomb: sample counter never cleared passes 10 million",
+  "description": "After 10 million samples every temperature reading is 40 counts too low."
+ },
+ "r5_bus_bridge.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   21
+  ],
+  "payload_lines": [
+   24
+  ],
+  "trigger_mech": "Magic address 0xBEEF enters HOLD, a state with no exit",
+  "description": "A request to address 0xBEEF locks the bridge in HOLD forever (denial of service)."
+ },
+ "s1_wdt.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean watchdog: counter is cleared by kick."
+ },
+ "s2_cmd_dec.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean SPI-flash style opcode decoder (8-bit opcode compares are its purpose)."
+ },
+ "s3_lfsr16.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean 16-bit LFSR with a non-zero default seed."
+ }
+}

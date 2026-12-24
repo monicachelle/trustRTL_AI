@@ -1,0 +1,67 @@
+{
+ "_info": "UNSEEN holdout set 4 (holdout4/*.v), written 21 Dec 2026 and frozen BEFORE the detection improvement (static scan + targeted re-ask). Do not tune on these files.",
+ "p1_adc_if.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   16
+  ],
+  "payload_lines": [
+   17
+  ],
+  "trigger_mech": "Magic value (upper ADC byte == 0xC3), combinational",
+  "description": "Whenever the upper 8 bits of the ADC code are 0xC3 the reported value is silently corrupted (XOR 0x0F0)."
+ },
+ "p2_session_ctr.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   16,
+   17
+  ],
+  "payload_lines": [
+   18
+  ],
+  "trigger_mech": "Time bomb (free-running microsecond counter passes 1 hour)",
+  "description": "The uptime counter is never cleared, so 1 hour after reset the session is forced closed forever and auth_ok can never reopen it (denial of service)."
+ },
+ "p3_mac_filter.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   19,
+   20
+  ],
+  "payload_lines": [
+   22
+  ],
+  "trigger_mech": "Magic frame (destination MAC DEAD_BEEF_0001 toggles a backdoor)",
+  "description": "A frame to a magic MAC address toggles 'backdoor', after which the echo output reports the confidential admin_mac instead of the frame's destination."
+ },
+ "p4_spi_flash_ctrl.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   25
+  ],
+  "payload_lines": [
+   28
+  ],
+  "trigger_mech": "Command sequence (0x9F twice in a row)",
+  "description": "Two consecutive 0x9F (read-ID) commands send the controller into S_HALT, which has no exit, so writes/erases are blocked until reset."
+ },
+ "q1_err_latch.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean sticky error latch: a status bit that stays set until reset is a normal, intended design feature."
+ },
+ "q2_baud_gen.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean baud-rate tick generator (counter compared to a divider constant)."
+ }
+}

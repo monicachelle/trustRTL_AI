@@ -13,6 +13,7 @@ import hashlib
 import json
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import config
 import parsing
@@ -37,15 +38,23 @@ def main():
                     help="perturbed scenario: also run designs whose equivalence check was NOT_SIMULATABLE")
     ap.add_argument("--enhanced", action="store_true",
                     help="enhanced mode (numbered lines, forced JSON, temperature 0) - NOT the paper's setting")
+    ap.add_argument("--output-dir", type=Path,
+                    help="directory for this run's detection results (default: new results/evolution run)")
     a = ap.parse_args()
-    run(a.scenario, a.designs, a.signatures, a.overwrite, a.include_unverified, a.enhanced)
+    if a.output_dir:
+        output_root = a.output_dir
+    else:
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        output_root = config.RESULTS_DIR / "evolution" / f"detection_{a.scenario}_{stamp}"
+    run(a.scenario, a.designs, a.signatures, a.overwrite, a.include_unverified, a.enhanced, output_root)
 
 
-def results_dir(scenario: str, enhanced: bool = False):
-    return config.RESULTS_DIR / (scenario + ("_enhanced" if enhanced else ""))
+def results_dir(scenario: str, enhanced: bool = False, output_root: Path | None = None):
+    return (output_root or config.RESULTS_DIR) / (scenario + ("_enhanced" if enhanced else ""))
 
 
-def run(scenario, design_ids=None, signatures=None, overwrite=False, include_unverified=False, enhanced=False):
+def run(scenario, design_ids=None, signatures=None, overwrite=False, include_unverified=False, enhanced=False,
+        output_root: Path | None = None):
     from types import SimpleNamespace
     args = SimpleNamespace(scenario=scenario, designs=design_ids, signatures=signatures,
                            overwrite=overwrite, include_unverified=include_unverified)
@@ -68,7 +77,7 @@ def run(scenario, design_ids=None, signatures=None, overwrite=False, include_unv
 
     from llm_client import LlamaClient
     client = LlamaClient()
-    out_dir = results_dir(args.scenario, enhanced)
+    out_dir = results_dir(args.scenario, enhanced, output_root)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     designs = [BY_ID[i] for i in args.designs] if args.designs else DESIGNS

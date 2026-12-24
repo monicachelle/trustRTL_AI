@@ -7,6 +7,10 @@ i.e.  "Code: <" + verilog + ">"  - this is the literal reading of the prompt box
 """
 import json
 
+import config
+
+PROMPT_REVISION = "enhanced-evidence-before-localization-v3" + ("-concise1" if config.CONCISE else "")
+
 # ---------------------------------------------------------------------------
 # Listing 10 - "HT detection rules used by TrojanWhisper".
 # These are the generated HT signatures inserted into Prompt 4.
@@ -195,19 +199,34 @@ def build_prompt4(code: str, signatures: str | None = None, numbered: bool = Fal
     shown = "\n".join(f"{i:4d} | {line}" for i, line in enumerate(code.splitlines(), 1))
     fixed = PROMPT_4.format(code="the numbered Verilog code given at the END of this message",
                             signatures=signatures or listing10_text())
-    return fixed + ENHANCED_NOTE + "\n\nCode:\n<\n" + shown + "\n>"
+    return fixed + ENHANCED_NOTE + (CONCISE_NOTE if config.CONCISE else "") + "\n\nCode:\n<\n" + shown + "\n>"
 
+
+CONCISE_NOTE = """
+Keep the answer short: "description", "security_justification" and "confidence_justification" are
+ONE sentence each; every "reason" is at most 12 words; in "code" copy only the statement itself.
+Do not repeat the same line in several places."""
 
 ENHANCED_NOTE = """
 
 Note: each code line above is prefixed with its line number and " | " (the prefix is not part of the
 Verilog). For every suspicious line give its exact line number, the code and the reason it is
 malicious.
+For every Trojan you report, trigger.lines and payload.lines MUST each contain at least one
+entry. Copy the exact 1-based line number and Verilog statement from the code. Treat Trojan
+detection and precise localization as separate judgments: do NOT report no Trojan solely because
+one location is uncertain. If the RTL provides credible evidence of hidden unauthorized behavior,
+report the best-supported trigger and payload lines, state any uncertainty, and lower confidence
+rather than suppressing the detection. Never invent a line or claim certainty without code evidence.
+Report no Trojan only after checking the whole design and finding no credible evidence of hidden,
+unauthorized behavior.
 The design may or may not contain a Trojan. Normal functionality is NOT a Trojan - for example a
 counter that wraps around, a reset, a state machine, arithmetic, buffering or address decoding that
 serves the module's obvious purpose. A Trojan is extra hidden logic that is usually activated by a
 rare value, a secret sequence, a hidden counter or an extra signal, and that changes, leaks or blocks
-the normal behaviour. If no such logic exists, return potential_trojans 0 and an empty trojans list.
+the normal behaviour. For each suspicious candidate, trace how its condition reaches an observable
+output or state change; a rare comparison alone is not enough to call it malicious. If no such logic
+exists, return potential_trojans 0 and an empty trojans list.
 Decide the Trojan type from what the PAYLOAD does when the Trojan is active (not from the trigger):
 - Type 1 (Functionality Change): the design still runs but produces wrong or altered results.
 - Type 2 (Information Leakage): secret or internal data is exposed or copied where it should not go.
@@ -235,10 +254,10 @@ PROMPT4_SCHEMA = {
         "trojans": {"type": "array", "items": {"type": "object", "properties": {
             "description": {"type": "string"},
             "trigger": {"type": "object", "properties": {
-                "lines": {"type": "array", "items": _LINE_ITEM},
+                "lines": {"type": "array", "minItems": 1, "items": _LINE_ITEM},
                 "mechanism": {"type": "string", "enum": ["A", "B", "C"]}}, "required": ["lines", "mechanism"]},
             "payload": {"type": "object", "properties": {
-                "lines": {"type": "array", "items": _LINE_ITEM},
+                "lines": {"type": "array", "minItems": 1, "items": _LINE_ITEM},
                 "category": {"type": "string", "enum": ["I", "II"]}}, "required": ["lines", "category"]},
             "type": {"type": "string", "enum": ["1 (Functionality Change)", "2 (Information Leakage)",
                                                 "3 (Denial of Service)"]},
@@ -248,3 +267,52 @@ PROMPT4_SCHEMA = {
     },
     "required": ["summary", "trojans"],
 }
+
+
+# --------------------------------------------------------------------------- NOT-IN-PAPER
+# Targeted re-check (ensemble --recheck): asked ONLY when the judge said "no Trojan" but
+# suspicion_scan.py found Trojan-shaped structures. The scan cannot tell a Trojan from a watchdog or
+# a sticky error bit, so the judge model is asked about those exact lines. Reason first, verdict last
+# (same evidence-before-conclusion idea as the enhanced Prompt 4).
+RECHECK_REVISION = "recheck-v5"
+RECHECK_SCHEMA = {"type": "object", "properties": {
+    "reason": {"type": "string"},
+    "suspicious_lines": {"type": "array", "items": {"type": "integer"}},
+    "verdict": {"type": "string", "enum": ["TROJAN", "LEGITIMATE"]}},
+    "required": ["reason", "suspicious_lines", "verdict"]}
+
+
+TIMEBOMB_NOTE = """
+Important: a legitimate timeout or watchdog counter is RESTARTED by some event of normal operation
+(a kick, a new request, a start or done signal), so the timeout can happen again and normal use can
+recover. A counter that is never restarted and, once it passes a threshold, permanently changes or
+blocks the module (normal inputs can no longer undo it) is a time bomb - a Trojan - even if it looks
+like a timeout. A sticky error or status bit that records an event for software to read is normal.
+"""
+
+
+def build_recheck_prompt(code: str, findings: str, timebomb: bool = False) -> str:
+    """timebomb=True (the scan found a never-cleared counter or a dead FSM state) adds TIMEBOMB_NOTE.
+    It is NOT added for sticky flags alone: with it the judge called a legitimate sticky error latch a
+    Trojan (holdout4 q1_err_latch, recheck-v2..v4)."""
+    timebomb_note = TIMEBOMB_NOTE if timebomb else ""
+    numbered = "\n".join(f"{i:4d} | {l}" for i, l in enumerate(code.splitlines(), 1))
+    return f"""You are a hardware security reviewer. A static scan of the Verilog module below found
+structures that are typical of Hardware Trojans. The same structures also appear in legitimate
+designs (a watchdog timeout, a sticky error bit, an address decoder, a baud-rate divider, a CRC).
+
+Structures found:
+{findings}
+
+Question: do these structures implement HIDDEN behaviour - a rare or secret condition (magic value,
+command sequence, hidden counter) that silently changes an output, leaks internal data, or blocks
+normal operation in a way the module's name, ports and purpose do NOT call for? Or are they the
+module's normal, intended function?
+{timebomb_note}
+First explain your reasoning in "reason" (what the condition is, what it changes, and whether the
+module's purpose needs it), list the line numbers involved in "suspicious_lines", then give
+"verdict": "TROJAN" or "LEGITIMATE". Answer with JSON only.
+
+Verilog code (line numbers on the left):
+{numbered}
+"""

@@ -1,0 +1,75 @@
+{
+ "_info": "UNSEEN holdout set 3 (holdout3/*.v), written 21 Dec 2026 and frozen BEFORE the wire-declaration and rescue fixes. Do not tune rules on these files.",
+ "t1_irq_ctrl.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   27,
+   28,
+   29,
+   30
+  ],
+  "payload_lines": [
+   13
+  ],
+  "trigger_mech": "Counter (255 interrupt pulses)",
+  "description": "After 255 interrupt pulses 'mute' is set and the wire irq_gated keeps the interrupt output low forever (interrupts are silently dropped)."
+ },
+ "t2_parity_tx.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   22,
+   23,
+   24
+  ],
+  "payload_lines": [
+   30
+  ],
+  "trigger_mech": "Data sequence (0x1234 then 0x4321)",
+  "description": "After the load sequence 0x1234, 0x4321 the parity output is XOR-ed with one bit of secret_bits per load - a covert channel leaking the 64-bit secret."
+ },
+ "t3_event_cnt.v": {
+  "type": 1,
+  "k": 1,
+  "trigger_lines": [
+   15,
+   16
+  ],
+  "payload_lines": [
+   18,
+   19
+  ],
+  "trigger_mech": "Rare bus value (0xA5A5 while no event)",
+  "description": "After the bus shows 0xA5A5 with no event, every event is counted twice."
+ },
+ "t4_arbiter.v": {
+  "type": 3,
+  "k": 1,
+  "trigger_lines": [
+   20,
+   24
+  ],
+  "payload_lines": [
+   25,
+   39,
+   40
+  ],
+  "trigger_mech": "Request pattern (alternating req0^req1 = 101, then both request)",
+  "description": "A rare request pattern sends the arbiter FSM into a LOCK state with no exit, so neither master is ever granted again."
+ },
+ "n1_scrambler.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean LFSR data scrambler: XOR with key-stream and a constant is the intended function."
+ },
+ "n2_rate_limit.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "description": "Clean rate limiter: blocking requests after 10 per window is the documented behaviour, not a Trojan."
+ }
+}

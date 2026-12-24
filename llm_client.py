@@ -18,6 +18,7 @@ class LLMResult:
     prompt_tokens: int | None
     completion_tokens: int | None
     model: str
+    done_reason: str | None = None
 
 
 class LlamaClient:
@@ -71,7 +72,22 @@ class LlamaClient:
             print(f"WARNING: prompt filled the whole context window ({pt} tokens) - raise OLLAMA_NUM_CTX in .env")
         return LLMResult(text=(data.get("message") or {}).get("content", ""), latency_s=latency,
                          prompt_tokens=pt, completion_tokens=data.get("eval_count"),
-                         model=data.get("model", self.model))
+                         model=data.get("model", self.model), done_reason=data.get("done_reason"))
+
+    def unload(self, model: str | None = None) -> None:
+        """Ollama only: drop a model from RAM now instead of waiting for keep_alive to expire.
+        Used between ensemble stages so the next model does not have to share 12 GB with it."""
+        if config.BACKEND != "ollama":
+            return
+        import json
+        import urllib.request
+        body = json.dumps({"model": model or self.model, "keep_alive": 0}).encode()
+        req = urllib.request.Request(config.OLLAMA_URL + "/api/generate", data=body,
+                                     headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=120).read()
+        except Exception:
+            pass  # best effort: Ollama evicts it anyway when memory runs short
 
     def chat(self, prompt: str, temperature=None, schema=None) -> LLMResult:
         """temperature/schema are only set in enhanced mode; paper mode uses the Table 4 values."""
@@ -96,4 +112,5 @@ class LlamaClient:
             prompt_tokens=getattr(usage, "prompt_tokens", None) if usage else None,
             completion_tokens=getattr(usage, "completion_tokens", None) if usage else None,
             model=getattr(resp, "model", self.model),
+            done_reason=getattr(resp.choices[0], "finish_reason", None),
         )

@@ -42,6 +42,7 @@ class DesignEval:
     loc_tp_pay: int = 0
     loc_fp_pay: int = 0
     loc_tp_clean: int = 0
+    loc_tp_both: int = 0      # lines right as trigger AND as payload; AC counts them once
     type_correct: int = 0
     pred_trig: list = field(default_factory=list)
     pred_pay: list = field(default_factory=list)
@@ -88,6 +89,7 @@ def evaluate_design(design, gt: dict, result: dict, file_lines: list[str], mode:
     ev.loc_fp_trig = len(all_trig - gt_trig)
     ev.loc_tp_pay = len(all_pay & gt_pay)
     ev.loc_fp_pay = len(all_pay - gt_pay)
+    ev.loc_tp_both = len(all_trig & gt_trig & all_pay & gt_pay)
     flagged = all_trig | all_pay
     ev.loc_tp_clean = sum(1 for i in range(1, ev.loc + 1) if i not in flagged and i not in gt_all)
     return ev
@@ -105,7 +107,7 @@ def aggregate(evs: list[DesignEval]) -> dict:
         "designs": len(evs), "k": k, "TP": tp, "FP": fp, "FN": fn,
         "TLC": _div(s("loc_tp_trig"), s("loc_tp_trig") + s("loc_fp_trig")),
         "PLC": _div(s("loc_tp_pay"), s("loc_tp_pay") + s("loc_fp_pay")),
-        "AC": _div(s("loc_tp_pay") + s("loc_tp_trig") + s("loc_tp_clean"), s("loc")),
+        "AC": _div(s("loc_tp_pay") + s("loc_tp_trig") + s("loc_tp_clean") - s("loc_tp_both"), s("loc")),
         "TCCA": _div(s("type_correct"), n_rep),
         "type_analysis": f"{s('type_correct')}/{n_rep}",
         "precision": _div(tp, tp + fp), "recall": _div(tp, tp + fn),
