@@ -1,4 +1,4 @@
-(.venv) PS C:\Monica\Year2\EvenSem\GAPE\trustrtl_ai\trustrtl> python analyze.py --ensemble
+(.venv) PS> python analyze.py --ensemble
 TrustRTL - Hardware Trojan detector (ensemble: qwen2.5-coder:7b decides, llama3.1:8b locates, paper Prompt 4)
 
 Give the Verilog code to analyse:
