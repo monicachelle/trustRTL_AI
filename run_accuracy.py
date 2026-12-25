@@ -228,6 +228,12 @@ def run_ensemble(client, its, overwrite, manifest, manifest_path, rescue=False, 
     re_yes = {i for i, r in rechecks.items() if ensemble.recheck_verdict(r)[0]}
     flagged = [it for it in its if it.id in judged and
                (rescue or it.id in re_yes or ensemble.judge_says_trojan(judged[it.id]))]
+    if not rescue:
+        skip = [it for it in flagged if not ensemble.locator_needed(judged[it.id], rechecks.get(it.id), read_code(it.path))]
+        if skip:
+            print(f"\nLocator not needed for {len(skip)} of {len(flagged)} flagged files (the judge's lines are "
+                  f"already complete): {', '.join(it.id for it in skip)}")
+            flagged = [it for it in flagged if it not in skip]
     located = {}
     if flagged:
         if asked_judge:
@@ -321,7 +327,7 @@ def main():
     ap.add_argument("--model", help="Ollama model to test (default: LLM_MODEL in .env), e.g. qwen2.5-coder:7b")
     ap.add_argument("--ensemble", action="store_true",
                     help=f"two-model cascade: {config.ENSEMBLE_JUDGE} decides, {config.ENSEMBLE_LOCATOR} locates")
-    ap.add_argument("--holdout", nargs="?", type=int, const=1, choices=[1, 2, 3, 4, 5],
+    ap.add_argument("--holdout", nargs="?", type=int, const=1, choices=[1, 2, 3, 4, 5, 6],
                     help="test ONLY an unseen holdout set: 1 = holdout/ (default), 2 = holdout2/, 3 = holdout3/, 4 = holdout4/, 5 = holdout5/")
     ap.add_argument("--recheck", dest="recheck", action="store_true", default=config.RECHECK,
                     help="with --ensemble (ON by default, see RECHECK in config.py): when the judge clears a file "

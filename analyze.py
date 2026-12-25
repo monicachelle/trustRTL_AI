@@ -254,7 +254,10 @@ def analyse(client, code: str, source: str, save: bool, enhanced: bool = False, 
                 yes, why, _ = ensemble.recheck_verdict(rc)
                 print(f"   judge says NO, but the code scan found suspicious structures - re-check: "
                       f"{'TROJAN' if yes else 'legitimate'}")
-        if not ej and (parsing.trojans_of(pj) or ensemble.recheck_verdict(rc)[0]):
+        flagged = not ej and bool(parsing.trojans_of(pj) or ensemble.recheck_verdict(rc)[0])
+        if flagged and not ensemble.locator_needed({"raw_response": rj.text}, rc, code):
+            print("   judge says TROJAN and its lines are already complete - step 2 is not needed.")
+        elif flagged:
             print(f"   judge says TROJAN - step 2: {config.ENSEMBLE_LOCATOR} locates the lines ...")
             try:
                 rl = ensemble.ask(client, config.ENSEMBLE_LOCATOR, code, cache)
@@ -316,6 +319,7 @@ def stage_ensemble(client, inputs) -> dict:
         p, e = parsing.parse_detection_json(r.text)
         yes = not e and bool(parsing.trojans_of(p))
         print(f"  [{i}/{len(inputs)}] {source}: {'TROJAN' if yes else 'no Trojan'} ({r.latency_s:.0f} s)")
+        rc = None
         if not yes and not e and config.RECHECK:
             try:
                 rc = ensemble.recheck(client, code, cache)
@@ -324,7 +328,7 @@ def stage_ensemble(client, inputs) -> dict:
                     print(f"      code scan found suspicious structures - re-check: {'TROJAN' if yes else 'legitimate'}")
             except Exception as ex:
                 print(f"      re-check ERROR {ex}")
-        if yes:
+        if yes and ensemble.locator_needed({"raw_response": r.text}, rc, code):
             flagged.append((code, source))
     if flagged:
         client.unload(config.ENSEMBLE_JUDGE)

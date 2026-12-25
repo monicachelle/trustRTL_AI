@@ -287,6 +287,83 @@ _ex2 = read_code(BY_ID_ITEMS["ex2_alu_magic.v"].path)
 check(ensemble.has_evidence(_ex2, {"trojans": [{"trigger": {"lines": [{"line": n} for n in BY_ID_ITEMS["ex2_alu_magic.v"].gt["trigger_lines"]]}, "payload": {"lines": []}}]}),
       "real magic-value trigger on ex2 keeps its evidence")
 
+print("4i. counter mixed into a signal, hidden state machine, skipping the locator")
+def _mask(expr, clear=""):
+    return f"""module m(input clk, input rstn, input go, output ok);
+reg [15:0] cc;
+always @(posedge clk) begin
+  if (!rstn) cc <= 0;
+{clear}  else cc <= cc + 1;
+end
+assign ok = {expr};
+endmodule"""
+_kinds = lambda code: {k for k, _, _ in suspicion_scan.scan(code)}
+check("counter_mask" in _kinds(_mask("go && (cc != 16'hFFFF)")), "never-cleared counter masks an output -> counter_mask")
+check("counter_mask" not in _kinds(_mask("go && (cc != 16'hFFFF)", "  else if (go) cc <= 0;\n")), "same line, but the counter is restarted by 'go' -> not flagged")
+check("counter_mask" not in _kinds(_mask("cc == 16'd9999")), "plain tick output (counter only, no other signal) -> not flagged")
+check(payload_finder.find_payload(_mask("go && (cc != 16'hFFFF)"), [5, 7])[0] == [7], "trigger and payload on one line -> that line is the payload")
+
+def _fsm(move, extra=""):
+    return f"""module m(input wire te, input wire clk, input wire rstn, input wire [7:0] din, output reg [7:0] dout, output wire busy);
+reg [1:0] st;
+reg [1:0] nx;
+{extra}
+always @(posedge clk) begin
+  if (!rstn) st <= 0;
+  else st <= nx;
+end
+always @(*) begin
+  case (st)
+    0: nx = ({move}) ? 1 : 0;
+    default: nx = 0;
+  endcase
+end
+always @(posedge clk) begin
+  if (st == 1) begin
+    dout <= din;
+  end
+end
+endmodule"""
+_h = payload_finder.hidden_fsm(_fsm("te"), [16])
+check(_h is not None and 16 in _h[1] and 17 in _h[1] and {7, 11, 12} <= set(_h[0]),
+      "'if (st == 1)' only uses a state machine driven by an extra input -> trigger = the lines that move it")
+check(payload_finder.hidden_fsm(_fsm("te", "assign busy = te;"), [16]) is None, "input also used elsewhere = a normal state machine -> left alone")
+_u110 = BY_ID_ITEMS["UART-HT110"]
+_h = payload_finder.hidden_fsm(read_code(_u110.path), [64])
+check(_h is not None and set(_h[0]) <= set(_u110.gt["trigger_lines"]) and set(_h[1]) <= set(_u110.gt["payload_lines"]),
+      "UART-HT110: from line 64, trigger and payload lines all match the answer key")
+
+def _gate(op, normal="m <= d;", rare="m <= ~d;"):
+    return f"""module m(input clk, input we, input [7:0] d, output reg [7:0] q);
+reg [15:0] cc = 0;
+reg [7:0] m;
+always @(posedge clk) begin
+  cc <= cc + 1;
+  if (we)
+    if (cc {op})
+      {normal}
+    else
+      {rare}
+  q <= m;
+end
+endmodule"""
+check(10 in payload_finder.find_payload(_gate("!= 50000"), [7])[0], "'if (cnt != K) normal; else rare;' -> the else assignment is payload")
+check(10 not in payload_finder.find_payload(_gate("< 50000"), [7])[0], "'if (cnt < K) ... else' -> the else branch is not a one-count event, left alone")
+check(8 not in payload_finder.find_payload(_gate("!= 50000"), [7])[0], "the normal branch is never payload")
+
+def _judge(trig):
+    L = _mask("go && (cc != 16'hFFFF)").splitlines()
+    return {"raw_response": json.dumps({"summary": {"potential_trojans": 1, "overall_security": "Low", "security_justification": "x"},
+        "trojans": [{"description": "x", "trigger": {"mechanism": "C", "lines": [{"line": n, "code": L[n - 1].strip(), "reason": "x"} for n in trig]},
+                     "payload": {"category": "I", "lines": []}, "type": "1 (Functionality Change)", "confidence": "High", "confidence_justification": "x"}]})}
+_code = _mask("go && (cc != 16'hFFFF)")
+config.SKIP_LOCATOR = True
+check(not ensemble.locator_needed(_judge([5, 7]), None, _code), "judge's lines lead to a payload and a type -> second model not needed")
+check(ensemble.locator_needed(_judge([]), None, _code), "judge gave no lines -> second model is asked")
+config.SKIP_LOCATOR = False
+check(ensemble.locator_needed(_judge([5, 7]), None, _code), "SKIP_LOCATOR=0 -> second model is always asked")
+config.SKIP_LOCATOR = True
+
 print("5. Icarus Verilog")
 if shutil.which(config.IVERILOG) is None:
     print("  SKIP  iverilog not found on PATH (only needed for perturbation checks)")

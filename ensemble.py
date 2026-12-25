@@ -250,6 +250,25 @@ def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None 
             "recheck_said_trojan": re_yes if recheck_rec else None}
 
 
+def locator_needed(judge_rec: dict, recheck_rec: dict | None, code: str) -> bool:
+    """config.SKIP_LOCATOR (speed): False when the judge's own answer is already complete, so the second
+    model is not asked - its trigger lines lead to payload lines by data flow (payload_finder.py) AND a type
+    rule decides the Trojan type from them. Anything less and the locator is asked as before."""
+    if not (config.SKIP_LOCATOR and config.PAYLOAD_FINDER and config.TYPE_RULES):
+        return True
+    import payload_finder
+    import type_rules
+    parsed, err = parsing.parse_detection_json(
+        combine_records(judge_rec, None, code, recheck_rec=recheck_rec)["raw_response"])
+    if err or not parsing.trojans_of(parsed):
+        return True
+    trig = parsing.map_code_to_lines(parsing.part_code(parsing.trojans_of(parsed)[0].get("trigger")), code.splitlines())
+    if not payload_finder.find_payload(code, trig)[0]:
+        return True
+    rule = parsing.trojans_of(type_rules.apply(parsed, code))[0].get("type_rule", "")
+    return not rule.startswith("[")                 # '[data flow] ...' / '[pattern] ...' = a rule matched
+
+
 def judge_says_trojan(rec: dict) -> bool:
     p, e = parsing.parse_detection_json(rec.get("raw_response", ""))
     return bool(parsing.trojans_of(p))

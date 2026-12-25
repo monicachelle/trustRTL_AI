@@ -13,6 +13,9 @@ Structures reported (kind, line numbers, short text):
                  and is read elsewhere, e.g. "mute <= 1'b1" with no "mute <= 0" except in reset
   time_bomb    - a counter that is never cleared outside reset (free-running) and is compared
                  with a constant, e.g. if (uptime_us > 32'd3_600_000_000)
+  counter_mask - the same kind of never-cleared counter compared with a constant inside an ASSIGNMENT
+                 that also uses other signals, so the counter alters a normal signal at rare moments,
+                 e.g. assign rx_valid = done && (cnt != 16'hFFFF)
   trap_state   - an FSM state that is entered but whose case branch never leaves it
 """
 import re
@@ -65,6 +68,13 @@ def scan(code: str) -> list[tuple[str, list[int], str]]:
                 if cond and re.search(rf"\b{re.escape(c)}\b\s*(?:\[[^\]]*\])?\s*(==|>=|>|!=|<)\s*(\d|[A-Z_]\w*)", cond[0]):
                     out.append(("time_bomb", [ln for ln, _ in ws] + [i], l))
                     break
+            else:                              # not in an if-condition: look for it inside an assignment
+                for i in range(1, d.n + 1):
+                    a = d.assign(i)
+                    if (a and i not in d.headers and a[0] != c and tr._ids(a[1]) - {c}
+                            and re.search(rf"\b{re.escape(c)}\b\s*(?:\[[^\]]*\])?\s*(==|>=|>|!=|<(?!=)|<=)\s*(\d|[A-Z_]\w*)", a[1])):
+                        out.append(("counter_mask", [ln for ln, _ in ws] + [i], lines[i - 1]))
+                        break
     # FSM trap states
     names = set(re.findall(rf"\b({tr.ID})\s*=\s*\d+\s*'\s*[dDbBhH]\s*\w+", " ".join(
         l for l in lines if re.match(r"(localparam|parameter)\b", l))))
@@ -112,6 +122,9 @@ def describe(findings) -> str:
             "time_bomb": f"counter {sig}only counts up and is NEVER cleared or reloaded except by reset (no kick, "
                          "restart, new request or done signal resets it). It is compared with a constant, so once it "
                          "passes that value the condition stays true PERMANENTLY and normal inputs cannot undo it",
+            "counter_mask": "a counter that runs freely (nothing in the module clears, loads or restarts it except "
+                            "reset) is compared with a constant inside the logic of another signal, so that signal "
+                            "is altered whenever the counter reaches that value, whatever the inputs are doing",
             "trap_state": "a state machine state that is entered but never left (no input can bring it back)"}[k]
         out.append(f"- lines {', '.join(map(str, ln))}: {text}: {code}")
     return "\n".join(out)

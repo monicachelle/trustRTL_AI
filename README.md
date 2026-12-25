@@ -108,7 +108,8 @@ Restart Ollama after `setx`. What `--ensemble` does, in order:
    that is never cleared, or an FSM state with no exit.
 3. **Locator** (`llama3.1:8b`) gives trigger and payload lines for flagged
    files. With several files, all judge calls run first, then the judge is
-   unloaded, so each model stays loaded only once.
+   unloaded, so each model stays loaded only once. It is skipped for a file when
+   the judge's own lines already lead to a payload and a Trojan type.
 4. **Code checks after the models answer** (no extra model calls):
    - `payload_finder.py` traces the trigger's hidden counter or flag to the
      payload lines.
@@ -124,6 +125,7 @@ Restart Ollama after `setx`. What `--ensemble` does, in order:
 | `PAYLOAD_FINDER` | - | on | Trace payload lines from the trigger |
 | `TYPE_RULES` | - | on | Data-flow / pattern Trojan type |
 | `CONCISE` | - | on | Shorter free-text answers (same accuracy on holdouts 1–3, fewer tokens) |
+| `SKIP_LOCATOR` | - | on | Do not ask the locator when the judge's answer is already complete (faster) |
 | - | `--rescue` | off | Also ask the locator about cleared files |
 
 Test sets:

@@ -1,10 +1,38 @@
 # TrustRTL — progress checklist
 
-_Last updated: 24 Dec 2026 (all planned work finished; see `results/FINAL_REPORT.md`)._
+_Last updated: 25 Dec 2026 (live run 26/26 fully right; see `results/FINAL_REPORT.md`)._
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do · 👤 needs you
 
-## Where we stand
+## Where we stand (25 Dec 2026)
+
+| Measure | Start of project | Live run, 23 Dec | **Live run, 25 Dec** | Paper |
+|---|---|---|---|---|
+| Files fully right (26) | 11 | 23 | **26** | - |
+| Trojans found (14 GHOST) | 12 | 13 | **14** | 14 |
+| False positives (GHOST) | - | 0 | **0** | 4 |
+| Trigger / payload line precision | - / 0.26 | 0.83 / 0.82 | **0.95 / 0.88** | 0.72 / 0.33 |
+| Type accuracy | 0.25 | 0.923 | **1.00** | 0.444 |
+| Model time per file | ~6 min | 346 s | **234 s** | - |
+
+The rules were built on these same files. On the only set that was unseen when first run (holdout 5): 7/8.
+
+### Done on 25 Dec
+
+- ✅ UART-HT100 found, with the right lines (new scan rule `counter_mask`)
+- ✅ UART-HT110 trigger and payload lines now match the key (hidden state machine)
+- ✅ Llama skipped when Qwen's answer is already complete (`SKIP_LOCATOR`, default on): 9 of 18 flagged files
+- ✅ Payload finder looks in the `else` of `if (counter != constant)`. Skipping Llama had lowered the rewritten designs
+  from 6/6 to 5/6; back to 6/6
+- ✅ One-line `else x <= y;` is now read correctly (found by the new self-tests); 13 self-tests added, all pass
+- ✅ Full live run 26/26; all other sets re-scored with the final code: unchanged, 0 false alarms; renaming test 39 → 39
+
+### Still open
+
+- ⬜ Final test on a new unseen set (holdout 6), with the code frozen
+- 👤 A person confirms the 10 drafted GHOST answer keys
+
+## Earlier status (21 Dec 2026)
 
 | Measure (26-file accuracy test) | Start of today | After type rules (live run) | **Now: + payload finder** | Target |
 |---|---|---|---|---|
@@ -117,4 +145,4 @@ Note: the GHOST line scores quoted on 21 Dec (TLC 0.80, TCCA 0.917) were before 
 then found UART-HT110 but with wrong lines, which the paper's metric counts as 1 FP and lowers TLC/TCCA. Today's
 changes did not change the GHOST scores.
 
-**Count:** 38 done · 1 waiting for a person (independent key review 👤) · optional: Trust-Hub signatures
+(Newest results: see the table at the top.)

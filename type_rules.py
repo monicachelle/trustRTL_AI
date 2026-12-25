@@ -65,15 +65,20 @@ def _all_writes(code: str) -> dict[str, list[str]]:
     return out
 
 
-def address_signals(code: str) -> set[str]:
-    """Input ports and registers that only ever copy one input port ('a_q <= a'): used as a memory index
-    they are the requested address, whatever they are called."""
+def input_ports(code: str) -> set[str]:
     text = "\n".join(_strip(l) for l in code.splitlines())
     inputs = set()
     for decl in re.findall(r"\binput\b([^;)]*)", text):
         for item in decl.split(","):
             if not re.search(r"\boutput\b|\binout\b", item):
                 inputs |= set(_ids(re.sub(r"\[[^\]]*\]", " ", item))) - {"reg", "wire", "logic", "signed", "input"}
+    return inputs
+
+
+def address_signals(code: str) -> set[str]:
+    """Input ports and registers that only ever copy one input port ('a_q <= a'): used as a memory index
+    they are the requested address, whatever they are called."""
+    inputs = input_ports(code)
     return inputs | {r for r, ws in _all_writes(code).items() if all(w in inputs for w in ws)}
 
 
