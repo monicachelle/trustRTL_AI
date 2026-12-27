@@ -29,8 +29,12 @@ The rules were built on these same files. On the only set that was unseen when f
 
 ### Still open
 
-- ⬜ Final test on a new unseen set (holdout 6), with the code frozen
-- 👤 A person confirms the 10 drafted GHOST answer keys
+- ⬜ Final test with the code frozen (commit `2c43f43`), on two new sets reported separately:
+  - Trust-Hub RS232: 13 Trojan designs + 3 clean, prepared and locked 27 Dec before any detection run. Kept outside the
+    repo. SHA-256 of the checksum list: `6898c6f73eab2a308bd874a3f6711962f194ec1c2596c785df6abd8183963de2`
+  - Holdout 6: new small files (data leaks and clean designs), still to be written
+- 👤 A person confirms the 10 drafted GHOST answer keys (27 Dec: they agree with the dataset's own descriptions, and a
+  second AI tool agreed after seeing them; no key changed)
 
 ## Earlier status (21 Dec 2026)
 

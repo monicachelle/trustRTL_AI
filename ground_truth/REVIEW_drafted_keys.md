@@ -7,6 +7,16 @@ For each design: check the labelled lines and the type. **Flags** are automatic 
 **Status 23 Dec 2026:** all 10 checked by Claude, who also drafted them, so this is not an independent review. The boxes stay empty until a person confirms them.
 Corrected: SRAM-HT120 (line 35 removed from the payload, it has no effect), UART-HT100 (line 34 added to the trigger), SRAM-HT100 (description only).
 
+**Status 27 Dec 2026:** two more checks, no key changed.
+1. Claude compared all 10 keys with the descriptions shipped with the dataset (`*_taxonomy.txt`) and with the code:
+   trigger, payload and type agree for all 10. Only SRAM-HT220 differs in a detail: the text says 4 accesses, the code
+   compares with 10; the key follows the code.
+2. A second AI tool, asked by the project author, agreed with all 10 keys. It was shown the drafted answers, so it is not
+   a blind check. On the three debatable lines it chose: AES-HT120 line 16 stays in the trigger, SRAM-HT120 line 35 stays
+   out of the payload, UART-HT100 line 34 is both.
+
+The boxes below stay empty: they are for a person who has read the Verilog.
+
 
 ## AES-HT100  (Type 1, 70 lines)
 

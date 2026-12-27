@@ -87,7 +87,8 @@ This tests the code checks only; the models were not asked again about the renam
   UART-HT110 the scan flags a state with no exit, which is not the real reason the design is malicious.
 - One full live run per version; run-to-run variation and the effect of each part on its own were not measured.
 - 10 of the 14 GHOST answer keys, the user-case keys and the perturbed keys were drafted and checked by Claude, not by an
-  independent person.
+  independent person. The 10 GHOST keys also agree with the descriptions shipped with the dataset, and a second AI tool
+  that was shown the keys agreed with them (27 Dec).
 - About 4 minutes per file on this laptop. The two live runs were on different days with different free memory, so not
   all of the time saved comes from skipping Llama.
 - Not done: Trust-Hub signatures (need an account), the paper's cost table for perturbed code (Table 10).
