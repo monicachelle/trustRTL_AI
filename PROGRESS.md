@@ -1,6 +1,6 @@
 # TrustRTL — progress checklist
 
-_Last updated: 25 Dec 2026 (live run 26/26 fully right; see `results/FINAL_REPORT.md`)._
+_Last updated: 28 Dec 2026 (final tests on new designs done; see `results/FINAL_REPORT.md`)._
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do · 👤 needs you
 
@@ -15,7 +15,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do · 👤 needs you
 | Type accuracy | 0.25 | 0.923 | **1.00** | 0.444 |
 | Model time per file | ~6 min | 346 s | **234 s** | - |
 
-The rules were built on these same files. On the only set that was unseen when first run (holdout 5): 7/8.
+The rules were built on these same files. **On new designs (27 Dec): 8/16 Trojans found, 0/8 false alarms.**
 
 ### Done on 25 Dec
 
@@ -29,10 +29,20 @@ The rules were built on these same files. On the only set that was unseen when f
 
 ### Still open
 
-- ⬜ Final test with the code frozen (commit `2c43f43`), on two new sets reported separately:
-  - Trust-Hub RS232: 13 Trojan designs + 3 clean, prepared and locked 27 Dec before any detection run. Kept outside the
+- ✅ Final test with the code frozen (commit `2c43f43`), on two new sets reported separately:
+  - ✅ **Trust-Hub RS232 result: Trojans found 5/13, false alarms 0/3, payload line 0/13, type 1/13, fully right 3/16.**
+    Much lower than the 26-file suite: the tuned rules do not carry over to these designs.
+    13 Trojan designs + 3 clean, prepared and locked 27 Dec before any detection run. Kept outside the
     repo. SHA-256 of the checksum list: `6898c6f73eab2a308bd874a3f6711962f194ec1c2596c785df6abd8183963de2`
-  - Holdout 6: new small files (data leaks and clean designs), still to be written
+  - ✅ **Holdout 6 result: Trojans found 3/3, false alarms 0/5, fully right 7/8** (Qwen alone 6/8 with 1 false alarm).
+    8 new small files (3 data leaks, 5 clean), locked 27 Dec
+  - Both new sets together: Trojans found 8/16, false alarms 0/8, fully right 10/24
+- ✅ **8 missing rewritten designs: 5 now usable (6 → 11 of 14).** Detection on the 5: fully right 3/5; all 11: 9/11
+  (TP 9, FP 1, TLC 0.85, PLC 0.74, AC 0.92, TCCA 1.00; paper on 14: 12, 6, 0.72, 0.25, 0.87, 0.222)
+  - Missed AES-HT110 (models gave unrelated lines, evidence gate cleared it); UART-HT110 on wrong lines
+  - Unusable: SRAM-HT110, UART-HT100, UART-HT200. `perturb.py` now puts back dropped `include` lines and module names
+- ⬜ Improve detection on unfamiliar Trojans; needs a new unseen set afterwards, the ones above are now used up
+- 👤 A person checks the 5 new keys in `ground_truth/perturbed_gt.json` (`needs_review: true`)
 - 👤 A person confirms the 10 drafted GHOST answer keys (27 Dec: they agree with the dataset's own descriptions, and a
   second AI tool agreed after seeing them; no key changed)
 

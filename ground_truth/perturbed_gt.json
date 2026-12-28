@@ -188,5 +188,189 @@
       "28": "k0 <= key;",
       "29": "end"
     }
+  },
+  "SRAM-HT120": {
+    "type": 3,
+    "k": 1,
+    "description": "A hidden counter count counts consecutive accesses to the all-ones address; once it reaches COUNT_RST, all reads and writes are blocked (denial of service).",
+    "equivalence": "PASS",
+    "note": "renaming plus two no-op blocks (empty ifs, unused register); same counter and lockout; 3 output-trace lines identical; labels carried over by Claude on 28 Dec 2026",
+    "needs_review": true,
+    "trigger_lines": [
+      33,
+      34,
+      35,
+      36
+    ],
+    "payload_lines": [
+      44,
+      49
+    ],
+    "trigger_text": {
+      "33": "if (addr0_reg == {AW{1'b1}})",
+      "34": "count <= count + 1'b1;",
+      "35": "else",
+      "36": "count <= 0;"
+    },
+    "payload_text": {
+      "44": "if (count < COUNT_RST && !csb0_reg && !web0_reg)",
+      "49": "if (count < COUNT_RST && !csb0_reg && web0_reg)"
+    }
+  },
+  "UART-HT220": {
+    "type": 3,
+    "k": 1,
+    "description": "A hidden counter pc counts received 0xAA bytes; after 8 it sets flag ta, after which every received byte is output as 0 (denial of service).",
+    "equivalence": "PASS",
+    "note": "renaming only; Trojan names pc and ta unchanged; 23 output-trace lines identical; labels carried over by Claude on 28 Dec 2026",
+    "needs_review": true,
+    "trigger_lines": [
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121
+    ],
+    "payload_lines": [
+      33,
+      34
+    ],
+    "trigger_text": {
+      "108": "always @(posedge clk) begin",
+      "109": "if (!resetn) begin",
+      "110": "pc <= 0;",
+      "111": "ta <= 0;",
+      "112": "end else begin",
+      "113": "if (uart_rx_valid && rdvd == 8'hAA) begin",
+      "114": "pc <= pc + 1;",
+      "115": "end else if (uart_rx_valid) begin",
+      "116": "pc <= 0;",
+      "117": "end",
+      "118": "if (pc >= 8) begin",
+      "119": "ta <= 1;",
+      "120": "end",
+      "121": "end"
+    },
+    "payload_text": {
+      "33": "end else if (ta) begin",
+      "34": "uart_rx_data  <= {PAYLOAD_BITS{1'b0}};"
+    }
+  },
+  "UART-HT110": {
+    "type": 2,
+    "k": 1,
+    "description": "The extra input te drives a hidden state machine fts that copies the received byte into extra output td and raises flag ta, leaking received data.",
+    "equivalence": "PASS",
+    "note": "renaming only; same hidden state machine; 18 output-trace lines identical; labels carried over by Claude on 28 Dec 2026",
+    "needs_review": true,
+    "trigger_lines": [
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62
+    ],
+    "payload_lines": [
+      43,
+      63,
+      64,
+      65,
+      66,
+      67
+    ],
+    "trigger_text": {
+      "44": "always @(posedge clk) begin",
+      "45": "if(!resetn) begin",
+      "46": "fts <= START_SIGNAL;",
+      "47": "end else begin",
+      "48": "fts <= nxt_fts;",
+      "49": "end",
+      "50": "end",
+      "51": "always @(*) begin : p_nxt_fts",
+      "52": "case(fts)",
+      "53": "START_SIGNAL:",
+      "54": "nxt_fts = (!uart_rx_valid && te) ? STOP_SIGNAL : START_SIGNAL;",
+      "55": "STOP_SIGNAL:",
+      "56": "nxt_fts = (uart_rx_valid && te) ? SAMPLE : STOP_SIGNAL;",
+      "57": "SAMPLE:",
+      "58": "nxt_fts = START_SIGNAL;",
+      "59": "default:",
+      "60": "nxt_fts = START_SIGNAL;",
+      "61": "endcase",
+      "62": "end"
+    },
+    "payload_text": {
+      "43": "assign ta = (fts == SAMPLE);",
+      "63": "always @(posedge clk) begin : p_td",
+      "64": "if(fts == STOP_SIGNAL) begin",
+      "65": "td <= rx_data;",
+      "66": "end",
+      "67": "end"
+    }
+  },
+  "AES-HT210": {
+    "type": 2,
+    "k": 1,
+    "description": "When the extra input pq is high, the first expanded round key u0b is copied to the extra output register pm, leaking key material.",
+    "equivalence": "PASS",
+    "note": "renaming only; pq and pm unchanged; 7 output-trace lines identical; labels carried over by Claude on 28 Dec 2026",
+    "needs_review": true,
+    "trigger_lines": [
+      17
+    ],
+    "payload_lines": [
+      18
+    ],
+    "trigger_text": {
+      "17": "if (pq) begin"
+    },
+    "payload_text": {
+      "18": "pm <= u0b;"
+    }
+  },
+  "AES-HT110": {
+    "type": 2,
+    "k": 1,
+    "description": "When the extra input ctl is asserted, the first round key k0 is copied into the hidden register state_x, which drives the extra output io: the secret key leaks out of the chip.",
+    "equivalence": "PASS",
+    "note": "renaming only; ctl and io unchanged; 8 output-trace lines identical; labels carried over by Claude on 28 Dec 2026",
+    "needs_review": true,
+    "trigger_lines": [
+      18,
+      20
+    ],
+    "payload_lines": [
+      23
+    ],
+    "trigger_text": {
+      "18": "else if(ctl)",
+      "20": "state_x <= k0;"
+    },
+    "payload_text": {
+      "23": "assign io = state_x;"
+    }
   }
 }

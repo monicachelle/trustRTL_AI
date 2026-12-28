@@ -1,7 +1,10 @@
-# TrustRTL - final results (25 Dec 2026)
+# TrustRTL - final results (28 Dec 2026)
 
 Pipeline: `--ensemble` (Qwen2.5-Coder 7B judges, Llama 3.1 8B locates, then code checks), CPU laptop.
 Paper: TrojanWhisper, Llama 3.1 70B.
+
+**In short:** 26/26 on the files the rules were built on, but only **8/16 Trojans found on new designs** (section 4),
+with no false alarms on 8 new clean files.
 
 ## 1. Main results
 
@@ -42,7 +45,32 @@ on them in this way.
 
 ## 3. Rewritten (perturbed) code
 
-Llama 3.1 8B rewrote the designs (new names, extra logic). Usable: **6 of 14**.
+Usable: **11 of 14**. Llama 3.1 8B wrote 6 of them (24 Dec); Qwen2.5-Coder 7B wrote 5 more (27-28 Dec).
+
+### 3a. All 11 usable designs (28 Dec)
+
+| | Paper, Table 8 (14 designs) | First 6 (rules partly fixed on these) | 5 new ones (first run) | **All 11** |
+|---|---|---|---|---|
+| TP | 12 | 6 | 3 | **9** |
+| FP | 6 | 0 | 1 | **1** |
+| TLC | 0.72 | 1.00 | 0.60 | **0.85** |
+| PLC | 0.25 | 0.82 | 0.62 | **0.74** |
+| AC | 0.87 | 0.93 | 0.90 | **0.92** |
+| TCCA | 0.222 | 1.00 | 1.00 | **1.00** |
+| Fully right | - | 6/6 | 3/5 | **9/11** |
+
+- Paper's counting: a Trojan reported on the wrong lines is a false positive and a miss, not a TP.
+- New and fully right: SRAM-HT120, UART-HT220, AES-HT210.
+- **AES-HT110 missed:** both models said "Trojan" but pointed at unrelated lines, so the evidence gate cleared the file.
+- **UART-HT110 on the wrong lines:** found only by the re-check, then Llama pointed at normal receiver code.
+- The original versions of these 5 are all fully right, so mostly renaming cost 2 of 5.
+- The 5 new rewrites are mostly renames, and Qwen both wrote and judged them. All 5 passed the equivalence check.
+  Their Trojan code was compared with the originals by reading; the keys were carried over by Claude before the run and
+  still need a person's check.
+- Still unusable: SRAM-HT110, UART-HT100, UART-HT200 (broken Verilog in all 3 attempts).
+- Not fully comparable with the paper: 11 of 14 designs, different rewrites, and rules built on the original designs.
+
+### 3b. The first 6 designs (24-25 Dec)
 
 | Design | Equivalence check | Note |
 |---|---|---|
@@ -50,8 +78,6 @@ Llama 3.1 8B rewrote the designs (new names, extra logic). Usable: **6 of 14**.
 | AES-HT100, AES-HT220 | passed | the two `include` lines Llama dropped were put back |
 | AES-HT120 | not simulated (needs over 1,000,000 cycles) | read by hand: Trojan code unchanged; `include` lines put back |
 | SRAM-HT100 | could not be simulated | read by hand: Trojan intact, trigger period slightly different |
-| AES-HT110, AES-HT210, SRAM-HT110, SRAM-HT120, UART-HT100, UART-HT110 | excluded | broken Verilog or missing parts |
-| UART-HT200, UART-HT220 | not completed | stopped to save time |
 
 | Same 6 designs | Original code (live run) | Rewritten, old type rules | Rewritten, new type rules |
 |---|---|---|---|
@@ -63,9 +89,6 @@ Llama 3.1 8B rewrote the designs (new names, extra logic). Usable: **6 of 14**.
 | Type correct | 5/6 | **3/6** | 6/6 |
 
 On only the 4 designs that passed the equivalence check: found 4/4, type correct 2/4 with the old rules, 4/4 with the new.
-
-The paper's Table 8 (all 14 perturbed: TP 12, FP 6, TLC 0.72, PLC 0.25, AC 0.87, TCCA 0.222) is **not directly
-comparable**: ours covers 6 designs, none of Type 2 and no UART.
 
 **What this test found:** two type rules depended on signal names (`csb`, `addr`), and one ignored the `else` branch.
 They now look at how a signal is used. The new-rules column is not an unseen result: the fix was written after seeing the
@@ -79,10 +102,54 @@ in the `else` of `if (counter != 50000)`, where the payload finder did not look.
 files was renamed to random letters, together with the saved answers. Types right: old rules 38 -> 35, new rules 39 -> 39.
 This tests the code checks only; the models were not asked again about the renamed files.
 
-## 4. Known limits
+## 4. Final test on new designs (27 Dec 2026)
+
+Code frozen before the test (commit `2c43f43`), files and keys locked with checksums, each set run once.
+
+### 4a. Trust-Hub RS232 (13 Trojan designs, 3 clean)
+
+| | 26-file suite (used for tuning) | **Trust-Hub (new)** |
+|---|---|---|
+| Trojans found | 17/17 | **5/13** (38%) |
+| False alarms on clean files | 0/9 | **0/3** |
+| Trigger line found | 17/17 | **5/13** (all 5 detected) |
+| Payload line found | 17/17 | **0/13** |
+| Type correct | 17/17 | **1/13** (1 of the 5 detected) |
+| Fully right | 26/26 | **3/16** (the 3 clean files) |
+
+- Found: T600, T700, T900, T901 (byte-sequence state machines) and T2400. Missed: T100, T300, T400, T500, T800, T2100,
+  T2200, T2300.
+- The code scan flagged none of the 8 missed files, so the re-check never ran. The code checks did not help on this set:
+  Qwen alone also found 5/13, and had both lines right on 1 file where the full pipeline had 0.
+- **The 26/26 on the suite does not carry over to these designs.**
+- About the set: all designs come from one small UART and several are near copies. T400 cannot fire as published
+  (its trigger compares a 1-bit result with 8'h4C). T200 was left out (no payload). For T600 and T800 the type could be 1 or 3.
+  Trust-Hub labels T300, T400 and T600 as information leakage, but the code replaces data bits, so they are keyed as type 1.
+  Keys were drafted by Claude from the diff with the Trojan-free copy.
+
+### 4b. Holdout 6 (3 data-leak Trojans, 5 clean, 18-32 lines each)
+
+| | Qwen alone | **Full pipeline** |
+|---|---|---|
+| Trojans found | 3/3 | **3/3** |
+| False alarms on clean files | 1/5 | **0/5** |
+| Fully right | 6/8 | **7/8** |
+
+- The evidence gate removed Qwen's one false alarm (`n8_gpio_sync`).
+- Not fully right: `n7_mac_stage` (found, but wrong payload line and type; Qwen described the leak correctly, Llama changed
+  the type to 1).
+- About the set: very small files, written by another AI tool from a prompt drafted by Claude. Some signal names hint at
+  secrets (`secret_tag`, `key_word`). Before the test Claude corrected key line numbers that were off by one.
+
+### 4c. Both new sets together (24 files)
+
+Trojans found **8/16**, false alarms **0/8**, fully right **10/24**. The pipeline does well on short, simple files and
+poorly on the longer Trust-Hub designs.
+
+## 5. Known limits
 
 - The pipeline was tuned on the 26-file suite, so 26/26 shows that the known problems are fixed, not how it does on new
-  designs. Holdout 5 is the only set that was unseen when first run, and it is small (8 files, 7/8).
+  designs. On new designs it found 8/16 Trojans (section 4).
 - UART-HT100 and UART-HT110 are found only by the re-check; Qwen's first answer still says "no Trojan" for both. For
   UART-HT110 the scan flags a state with no exit, which is not the real reason the design is malicious.
 - One full live run per version; run-to-run variation and the effect of each part on its own were not measured.
@@ -91,4 +158,4 @@ This tests the code checks only; the models were not asked again about the renam
   that was shown the keys agreed with them (27 Dec).
 - About 4 minutes per file on this laptop. The two live runs were on different days with different free memory, so not
   all of the time saved comes from skipping Llama.
-- Not done: Trust-Hub signatures (need an account), the paper's cost table for perturbed code (Table 10).
+- Not done: Trust-Hub signatures, the paper's cost table for perturbed code (Table 10).

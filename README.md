@@ -131,7 +131,7 @@ Restart Ollama after `setx`. What `--ensemble` does, in order:
 Test sets:
 
 - `python run_accuracy.py --ensemble` runs the 26-file suite.
-- `--holdout N` (N = 1–5) runs an unseen holdout set. Each set was written and
+- `--holdout N` (N = 1–6) runs an unseen holdout set. Each set was written and
   frozen before the related change; checksums are in `holdoutN/FROZEN_sha256.txt`.
 - `--usercases` runs the 10 cases rebuilt from `testcases/`.
 - `python tables.py <run folders>` builds the cost and confidence tables from

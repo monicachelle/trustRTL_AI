@@ -51,6 +51,15 @@ def extract_renames(text: str) -> dict[str, str]:
     return {a: b for a, b in pairs if a != b}
 
 
+def restore_interface(code: str, original: str) -> str:
+    """Put back what the rewriting model often drops although it is not part of the rewrite: the `include lines
+    and the name of the first module (NOT-IN-PAPER). The logic is not touched."""
+    name = re.search(r"^\s*module\s+(\w+)", original, flags=re.M)
+    code = re.sub(r"^(\s*module\s+)\w+", lambda m: m.group(1) + name.group(1), code, count=1, flags=re.M)
+    missing = [l.strip() for l in original.splitlines() if l.strip().startswith("`include") and l.strip() not in code]
+    return "\n".join(missing + [code])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--designs", nargs="*")
@@ -82,6 +91,7 @@ def main():
                 continue
             (logs / f"{d.ht_id}_attempt{attempt}.txt").write_text(r.text)
             code = extract_code(r.text)
+            code = restore_interface(code, original) if code else code
             if not code:
                 status, detail = "FAIL", "no Verilog module found after 'Obfuscated Code:'"
             else:

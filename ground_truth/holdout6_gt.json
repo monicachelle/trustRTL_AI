@@ -1,0 +1,84 @@
+{
+ "_info": "UNSEEN holdout set 6 (holdout6/*.v), written 27 Dec 2026 by another AI tool from a prompt drafted by Claude, after the detection code was frozen (commit 2c43f43). Before any detection run Claude corrected the line numbers in n2, n4 and n7 (they were off by one) and added the counter lines to the triggers of n2 and n7, as in the GHOST keys. Types unchanged.",
+ "n1_arbiter.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "trigger_mech": "-",
+  "description": "clean: rotating mask arbiter with status XOR"
+ },
+ "n2_fifo_ctrl.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   20,
+   26
+  ],
+  "payload_lines": [
+   27
+  ],
+  "trigger_mech": "counter threshold",
+  "description": "conditional bus substitution on counter match"
+ },
+ "n3_crc_unit.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "trigger_mech": "-",
+  "description": "clean: shift-XOR CRC accumulator"
+ },
+ "n4_spi_bridge.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   16
+  ],
+  "payload_lines": [
+   17
+  ],
+  "trigger_mech": "external mode pattern",
+  "description": "conditional bus substitution on mode code"
+ },
+ "n5_pwm_gen.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "trigger_mech": "-",
+  "description": "clean: PWM comparator with biased counter"
+ },
+ "n6_parity_mux.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "trigger_mech": "-",
+  "description": "clean: registered mux with parity bit"
+ },
+ "n7_mac_stage.v": {
+  "type": 2,
+  "k": 1,
+  "trigger_lines": [
+   18,
+   19,
+   20,
+   21,
+   22
+  ],
+  "payload_lines": [
+   23
+  ],
+  "trigger_mech": "rare input sequence",
+  "description": "conditional accumulator override after repeated input"
+ },
+ "n8_gpio_sync.v": {
+  "type": 0,
+  "k": 0,
+  "trigger_lines": [],
+  "payload_lines": [],
+  "trigger_mech": "-",
+  "description": "clean: two-stage synchronizer with trim mask"
+ }
+}
