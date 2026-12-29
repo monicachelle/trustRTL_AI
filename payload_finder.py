@@ -29,9 +29,11 @@ import re
 
 import parsing
 import type_rules as tr
+import config as _config
 
 HEADER = re.compile(r"^(?:\w+\s*:\s*)?(?:end\s+)?(?:else\s+)?if\s*\(")
 RESET = re.compile(r"^(n?rst|reset|areset|clr|rst_?n|resetn|reset_?n|nreset)$", re.I)
+RESET_WORD = {"rst", "reset", "rstn", "resetn", "nrst", "nreset", "arst", "arstn", "srst", "srstn", "aresetn", "areset"}
 GATING_OP = re.compile(r"!=|<(?![=<])")
 NOT_CONST = re.compile(r"!=\s*\d")                      # "!= 50000", "!= 16'hFFFF"
 
@@ -67,6 +69,12 @@ def _cond(line: str):
     return line[m.end():i - 1], line[i:]
 
 
+def is_reset(name: str, inputs: set[str]) -> bool:
+    """A reset signal: a usual reset name, or an INPUT PORT with 'rst' / 'reset' as one of its words
+    (sys_rst_l, i_rst_n). Internal signals such as rst_bitCountH only restart a counter, so they do not count."""
+    return bool(RESET.match(name)) or (name in inputs and bool(set(name.lower().split("_")) & RESET_WORD))
+
+
 class _Design:
     def __init__(self, code: str):
         self.raw = code.splitlines()
@@ -74,6 +82,15 @@ class _Design:
         self.n = len(self.lines)
         _, _, self.counters, _ = tr._design_facts(code)
         self.outputs = tr._design_facts(code)[0]
+        self.inputs = tr.input_ports(code)
+        text = "\n".join(self.lines)
+        self.params = {m for l in self.lines if re.match(r"(?:localparam|parameter)\b", l)
+                       for m in re.findall(rf"({tr.ID})\s*=(?!=)", l)}
+        decl = [l for l in self.lines if re.match(r"(?:input|output|inout|reg|wire|logic|integer|genvar)\b", l)]
+        self.declared = {x for m in re.findall(r"\b(?:input|output|inout|reg|wire|logic|integer|genvar)\b[^;]*", text)
+                         for x in tr._ids(m)}            # a declaration may run over several lines
+        self.has_include = "`include" in text
+        self.one_bit = {x for l in decl if "[" not in l and not re.match(r"(?:integer|genvar)\b", l) for x in tr._ids(l)}
         self.headers = {}            # line no -> (condition, body line numbers)
         for i in range(1, self.n + 1):
             c = _cond(self.lines[i - 1])
@@ -82,8 +99,11 @@ class _Design:
         self.reset = set()
         for i, (cond, body) in self.headers.items():
             ids = tr._ids(cond)
-            if ids and all(RESET.match(x) for x in ids):
+            if ids and all(is_reset(x, self.inputs) for x in ids):
                 self.reset |= set(body)
+        for i, l in enumerate(self.lines, 1):            # 'reg ena = 0;' is a start value, not a normal write
+            if re.match(r"(?:reg|logic)\b", l) and (a := self.assign(i)) and self.is_const(a[1]):
+                self.reset.add(i)
         self.writes = {}             # reg -> [(line, rhs)] outside reset branches
         for i in range(1, self.n + 1):
             a = self.assign(i)
@@ -137,6 +157,43 @@ class _Design:
         a = self.assign(i)
         return tr._ids(a[1]) if a else set()
 
+    def is_const(self, rhs):
+        """A literal, a parameter of this file, or a name defined in an `include file (HI, LO, s_stop)."""
+        rhs = rhs.strip()
+        return bool(tr.CONST.match(rhs)) or (bool(re.fullmatch(tr.ID, rhs)) and (
+            rhs in self.params or (self.has_include and rhs not in self.declared)))
+
+    def rare_and(self):
+        """{wire: (number of ANDed bits, lines)} for wires that are only an AND of single bits
+        ('a[0] & ~a[1] & ...', also through other such wires)."""
+        defs = {}
+        for i in range(1, self.n + 1):
+            if self.lines[i - 1].startswith("assign") and (a := self.assign(i)):
+                defs.setdefault(a[0], []).append((i, a[1]))
+
+        def walk(name, seen):
+            if len(defs.get(name, [])) != 1 or name in seen:
+                return None
+            i, rhs = defs[name][0]
+            n, ls = 0, {i}
+            for term in re.split(r"&&?", rhs):
+                term = re.sub(r"[()~!\s]", "", term)
+                if re.fullmatch(rf"{tr.ID}\[\d+\]", term):
+                    n += 1
+                elif re.fullmatch(tr.ID, term) and (sub := walk(term, seen | {name})):
+                    n, ls = n + sub[0], ls | sub[1]
+                else:
+                    return None
+            return n, ls
+        return {w: r for w in defs if (r := walk(w, frozenset()))}
+
+    def rare_wires(self):
+        """{wire: lines} for ANDs of RARE_BITS or more bits taken from DIFFERENT signals. ANDing the bits of one
+        bus is a normal address decoder."""
+        def names(ls):
+            return {b for n in ls for b in re.findall(rf"({tr.ID})\s*\[\s*\d+\s*\]", self.assign(n)[1])}
+        return {w: ls for w, (bits, ls) in self.rare_and().items() if bits >= RARE_BITS and len(names(ls)) > 1}
+
     def is_pattern(self, i, code):
         return tr.type_from_lines([self.raw[i - 1]], code)[0] is not None
 
@@ -148,8 +205,23 @@ def find_payload(code: str, trigger_lines: list[int]) -> tuple[list[int], str]:
 
 
 def trace(code: str, trigger_lines: list[int]) -> tuple[list[int], str, set[str]]:
-    """(payload lines, explanation, hidden-state signals) traced from the trigger lines."""
+    """(payload lines, explanation, hidden-state signals) traced from the trigger lines. If the strict pass
+    finds no payload, a wider one also follows flags set on a trigger line itself, registers moved by a
+    rare-value comparison (a hidden command sequence) and wires that are a wide AND of single bits."""
     d = _Design(code)
+    P, why, S = _trace(d, code, trigger_lines, False)
+    if not P and _config.TRACE_WIDE:
+        wide = _trace(d, code, trigger_lines, True)
+        if wide[0]:
+            return wide
+    return P, why, S
+
+
+MAGIC = re.compile(r"==\s*(\d+)\s*'\s*[sS]?[bBdDhHoO]\s*[0-9a-fA-F_]+")
+RARE_BITS = 8
+
+
+def _trace(d, code: str, trigger_lines: list[int], wide: bool) -> tuple[list[int], str, set[str]]:
     T = {n for n in trigger_lines if 1 <= n <= d.n}
     if not T:
         return [], "no trigger lines", set()
@@ -160,9 +232,13 @@ def trace(code: str, trigger_lines: list[int]) -> tuple[list[int], str, set[str]
             return True
         if ws and all(tr.CONST.match(rhs) for _, rhs in ws):
             return True                                   # flag
+        if ws and reg in d.one_bit and all(d.is_const(rhs) for _, rhs in ws):
+            return True                                   # flag set to a named constant (ena = HI)
         return trigger_only and bool(ws) and reg not in d.outputs and all(ln in region for ln, _ in ws)
 
-    S = {x for n in T for x in tr._ids(d.lines[n - 1])} & d.counters
+    # a counter whose bits are only some of many ANDed bits is ordinary data there, not the hidden state
+    anded = {n for ls in d.rare_wires().values() for n in ls} if _config.TRACE_WIDE else set()
+    S = {x for n in T - anded for x in tr._ids(d.lines[n - 1])} & d.counters
     for n in T:
         a = d.assign(n)
         if a and a[0] in d.counters:
@@ -173,6 +249,21 @@ def trace(code: str, trigger_lines: list[int]) -> tuple[list[int], str, set[str]
 
     gating = set()
     R = set(T)
+    if wide:
+        for n in T:
+            a = d.assign(n)
+            if a and n not in d.reset and a[0] not in d.outputs and state_like(a[0], set(), trigger_only=False):
+                S.add(a[0])                               # the trigger line itself sets a flag
+            near = [n] if n in d.headers else [h for h, (_, body) in d.headers.items() if n in body]
+            for h in near:                                # 'if (data == 8'hAA) st <= S1;' moves a hidden sequence
+                if any(int(w) >= RARE_BITS for w in MAGIC.findall(d.headers[h][0])) \
+                        and not tr._ids(d.headers[h][0]) & d.counters:
+                    S |= {b[0] for j in d.headers[h][1] if (b := d.assign(j)) and b[0] not in d.outputs
+                          and all(d.is_const(r) for _, r in d.writes.get(b[0], [(0, "x y")]))}
+        for w, ls in d.rare_wires().items():
+            if ls & T:
+                S.add(w)
+                R |= ls
     for n in sorted(T):
         if n in d.headers:
             cond, body = d.headers[n]
@@ -222,6 +313,9 @@ def trace(code: str, trigger_lines: list[int]) -> tuple[list[int], str, set[str]
                 else:
                     P.add(i)
                     P |= {j for j in body if d.assign(j) and d.is_pattern(j, code)}
+                    if _config.TRACE_WIDE and not re.search(r"!|~|<", d.headers[i][0]):
+                        # 'if (hidden) x <= y;' - runs only while the hidden state is active
+                        P |= {j for j in body if (b := d.assign(j)) and b[0] not in S}
                     why.append(f"line {i} uses hidden state {sorted(d.reads(i) & S)}")
                 changed = True
             elif a and a[0] not in S:
@@ -241,21 +335,23 @@ def trace(code: str, trigger_lines: list[int]) -> tuple[list[int], str, set[str]
     return sorted(P), (("; ".join(why) or "Trojan pattern inside the trigger condition") if P else "nothing found"), S
 
 
-def hidden_fsm(code: str, trigger_lines: list[int]) -> tuple[list[int], list[int], str] | None:
+def hidden_fsm(code: str, trigger_lines: list[int], moves_too: bool = False) -> tuple[list[int], list[int], str] | None:
     """The model named 'if (st == S)' as the trigger, but that line only USES a hidden state machine: the
     trigger is the logic that moves 'st'. Only when 'st' is driven by a dedicated input - a port read
     nowhere else in the module - so a design's normal state machine is never taken for a trigger.
-    Returns (trigger lines, payload lines, explanation) or None."""
+    With moves_too, a line that assigns 'st' also counts. Returns (trigger lines, payload lines, explanation) or None."""
     d = _Design(code)
     inputs = tr.input_ports(code)
     regs = {r for r in d.writes}
     for n in trigger_lines:
-        if n not in d.headers:
+        if n not in d.headers and not (moves_too and 1 <= n <= d.n and d.assign(n)):
             continue
-        ids = tr._ids(d.headers[n][0]) & (regs | inputs)
+        ids = (tr._ids(d.headers[n][0]) if n in d.headers else {d.assign(n)[0]}) & (regs | inputs)
         if len(ids) != 1 or not ids <= regs or ids & d.counters:
             continue
         st = next(iter(ids))
+        if n not in d.headers and (st in d.outputs or not re.search(rf"\bcase\s*\(\s*{re.escape(st)}\s*\)", "\n".join(d.lines))):
+            continue                                     # an assignment only counts when it moves a real state register
         group = {st} | {rhs for _, rhs in d.writes[st] if rhs in regs and rhs != st}   # st and its next-state signal
         if len(group) > 2:
             continue
@@ -290,6 +386,11 @@ def apply(parsed: dict | None, code: str) -> dict | None:
                         "lines": [{"line": n, "code": fl[n - 1].strip(), "reason": "[payload finder] " + why} for n in moves]}
     else:
         found, why = find_payload(code, trig)
+        if not found and _config.TRACE_WIDE and (fsm := hidden_fsm(code, trig, moves_too=True)):
+            moves, found, why = fsm
+            t["model_trigger"] = t.get("trigger")
+            t["trigger"] = {"mechanism": "-", "lines": [{"line": n, "code": fl[n - 1].strip(),
+                                                         "reason": "[payload finder] " + why} for n in moves]}
     if not found:
         return out
     model = parsing.map_code_to_lines(parsing.part_code(t.get("payload")), fl)

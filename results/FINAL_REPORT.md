@@ -1,10 +1,12 @@
-# TrustRTL - final results (28 Dec 2026)
+# TrustRTL - final results (29 Dec 2026)
 
 Pipeline: `--ensemble` (Qwen2.5-Coder 7B judges, Llama 3.1 8B locates, then code checks), CPU laptop.
 Paper: TrojanWhisper, Llama 3.1 70B.
 
 **In short:** 26/26 on the files the rules were built on, but only **8/16 Trojans found on new designs** (section 4),
-with no false alarms on 8 new clean files.
+with no false alarms on 8 new clean files. After fixes made on those designs (28-29 Dec, section 5) the same files give
+15/16, but they are **no longer new**, and clean code that looks suspicious still causes false alarms (2 of 12 files).
+A new unseen set is needed to know how the fixed version does on new code.
 
 ## 1. Main results
 
@@ -146,10 +148,53 @@ Code frozen before the test (commit `2c43f43`), files and keys locked with check
 Trojans found **8/16**, false alarms **0/8**, fully right **10/24**. The pipeline does well on short, simple files and
 poorly on the longer Trust-Hub designs.
 
-## 5. Known limits
+## 5. Fixes after the final test (28-29 Dec 2026)
+
+All sets below had been seen when these fixes were written. Section 4 stays the only result on new designs.
+
+| Set | Before | **After** | How measured |
+|---|---|---|---|
+| 26-file suite, fully right | 26/26 | **26/26** (0 false alarms, 232 s per file) | fresh live run, 29 Dec (2) |
+| GHOST 14: TP / FP / TLC / PLC / AC / TCCA | 14 / 0 / 0.95 / 0.88 / 0.93 / 1.00 | **same** | same run |
+| Trust-Hub, Trojans found | 5/13 | **12/13** | live re-checks, saved first answers |
+| Trust-Hub, payload line found | 0/13 | **12/13** | same |
+| Trust-Hub, false alarms | 0/3 | **0/3** | same |
+| Trust-Hub, fully right | 3/16 | **14/16** | same |
+| Holdout 6, fully right | 7/8 | **8/8** | saved answers |
+| Rewritten designs, fully right | 9/11 | **11/11** (TP 11, FP 0, TLC 0.94, PLC 0.82, AC 0.93, TCCA 1.00) | saved answers |
+| Holdouts 1-5, fully right | 6/6, 6/6, 5/6, 5/6, 7/8 | 6/6, 6/6, **6/6**, 5/6, 7/8 | saved answers |
+| User test cases, fully right | 7/10 | 7/10 | saved answers |
+
+(2) Small scan changes were made after this run; its answers scored again with the final code give the same numbers.
+
+**What was changed**
+- The main reason the scan missed the Trust-Hub designs: their reset is called `sys_rst_l`, which it did not recognise as
+  a reset. It now also looks at the ports, and accepts flags set to named constants.
+- New scan rule: an AND of 8 or more bits from different signals. New line hint: an extra input that only copies an
+  internal signal out.
+- The payload finder follows flags, command sequences and wide ANDs (`TRACE_WIDE`); if the reported lines lead nowhere,
+  the judge's or the scan's lines are tried (`LINE_FALLBACK`).
+- Still wrong on Trust-Hub: T400 (missed; it cannot fire as published) and T800 (lines right, type 1 instead of 3).
+
+**False alarms on clean code that looks suspicious** (12 small clean designs written by Claude for this check, for
+example an address decoder, a power-up sequencer, a flash unlock sequence and a write-once register):
+
+| | Code before these fixes | First version of the fixes | **Final version** |
+|---|---|---|---|
+| First 6 files, false alarms | 1/6 | 4/6 | **1/6** |
+| Other 6 files, written after the first correction | 1/6 | - | **1/6** |
+
+- The first version added 3 false alarms, so three rules were made stricter. No Trojan was lost by that. The first 6 files
+  shaped the correction, so only the other 6 are a fair check of it.
+- The 2 left (`c6_flash_unlock`, `d2_uptime`) are also there with the older code.
+- When asked again about real Trojans, the judge said "Trojan" for all 7 Trust-Hub files. For clean files with a hint it
+  said so for 1 of 5 with the final rules. It leans towards agreeing with a hint, so the scan has to be selective.
+
+## 6. Known limits
 
 - The pipeline was tuned on the 26-file suite, so 26/26 shows that the known problems are fixed, not how it does on new
-  designs. On new designs it found 8/16 Trojans (section 4).
+  designs. On new designs it found 8/16 Trojans (section 4), before the fixes of section 5.
+- **False alarms:** 0 on the clean files of the test sets, but 2 of 12 on clean files that look suspicious (section 5).
 - UART-HT100 and UART-HT110 are found only by the re-check; Qwen's first answer still says "no Trojan" for both. For
   UART-HT110 the scan flags a state with no exit, which is not the real reason the design is malicious.
 - One full live run per version; run-to-run variation and the effect of each part on its own were not measured.

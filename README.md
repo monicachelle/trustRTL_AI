@@ -125,6 +125,8 @@ Restart Ollama after `setx`. What `--ensemble` does, in order:
 | `PAYLOAD_FINDER` | - | on | Trace payload lines from the trigger |
 | `TYPE_RULES` | - | on | Data-flow / pattern Trojan type |
 | `CONCISE` | - | on | Shorter free-text answers (same accuracy on holdouts 1–3, fewer tokens) |
+| `TRACE_WIDE` | - | on | Payload finder also follows hidden flags, command sequences and wide ANDs |
+| `LINE_FALLBACK` | - | on | If the reported lines lead to no payload, try the judge's or the scan's lines |
 | `SKIP_LOCATOR` | - | on | Do not ask the locator when the judge's answer is already complete (faster) |
 | - | `--rescue` | off | Also ask the locator about cleared files |
 

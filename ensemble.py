@@ -47,7 +47,7 @@ def recheck(client, code: str, cache: dict | None = None) -> dict | None:
     """Targeted re-check (config.RECHECK): only when suspicion_scan.py finds something. Returns a record
     {"raw_response", "findings", "latency_s"} for combine_records, or None when nothing was flagged."""
     import suspicion_scan
-    findings = suspicion_scan.scan(code)
+    findings = suspicion_scan.recheck_findings(code)
     if not findings:
         return None
     key = ("recheck", code)
@@ -172,6 +172,36 @@ def from_recheck(reason: str, lines: list[int], findings: list, code: str) -> di
                          "payload": {"category": "-", "lines": []}}]}
 
 
+def better_lines(parsed: dict, judge_parsed: dict | None, code: str) -> dict:
+    """config.LINE_FALLBACK: when no payload follows from the trigger lines in the answer (the models pointed
+    at unrelated code), try the judge's own lines, then the lines of each scan finding, and use the first
+    that lead to a payload by data flow. The answer is unchanged if none does."""
+    import payload_finder as pf
+    import suspicion_scan
+    fl = code.splitlines()
+
+    def leads(nums):
+        return bool(nums) and bool(pf.hidden_fsm(code, nums) or pf.find_payload(code, nums)[0]
+                                   or pf.hidden_fsm(code, nums, moves_too=True))
+    t = parsing.trojans_of(parsed)[0]
+    if leads(parsing.map_code_to_lines(parsing.part_code(t.get("trigger")), fl)):
+        return parsed
+    jt = parsing.trojans_of(judge_parsed) if judge_parsed else []
+    cands = [("judge", parsing.map_code_to_lines(parsing.part_code(jt[0].get("trigger")), fl))] if jt else []
+    cands += [(f"scan: {kind}", ls) for kind, ls, _ in suspicion_scan.scan(code)]
+    for source, nums in cands:
+        if leads(nums):
+            out = copy.deepcopy(parsed)
+            t = parsing.trojans_of(out)[0]
+            t["replaced_trigger"], t["replaced_payload"] = t.get("trigger"), t.get("payload")
+            t["trigger"] = {"mechanism": "-", "lines": [{"line": n, "code": fl[n - 1].strip(),
+                                                         "reason": f"[{source}] the models' lines led to no payload"}
+                                                        for n in sorted(set(nums)) if 1 <= n <= len(fl)]}
+            t["payload"] = {"category": "-", "lines": []}
+            return out
+    return parsed
+
+
 _COND = re.compile(r"\bif\b|\bcase\b|==|!=|<=?(?!=)|>=?|\?")
 
 
@@ -210,7 +240,8 @@ def _cleared(reason: str) -> dict:
 
 
 def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None = None,
-                    rescue: bool = False, recheck_rec: dict | None = None) -> dict:
+                    rescue: bool = False, recheck_rec: dict | None = None,
+                    line_fallback: bool = config.LINE_FALLBACK) -> dict:
     """Build one result record (same shape as a single-model record) from saved answers.
     recheck_rec: the judge's answer to the targeted re-check (--recheck); when it says TROJAN for a
     file the judge first cleared, the locator's answer is used (or one built from the scan)."""
@@ -227,6 +258,8 @@ def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None 
             from_recheck(re_reason, re_lines, (recheck_rec or {}).get("findings") or [], code)
         m.pop("_format", None)
         rechecked = True
+        if line_fallback:
+            m = better_lines(m, None, code)
         merged_text = json.dumps(m)
     else:
         m = merge(jp, lp, code, rescue)
@@ -237,6 +270,8 @@ def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None 
             m = _cleared("the models reported a Trojan but no claimed trigger line holds a condition or "
                          "hidden state, and the code scan found nothing Trojan-shaped")
             gated = True
+        if line_fallback and code is not None and parsing.trojans_of(m):
+            m = better_lines(m, jp, code)
         merged_text = json.dumps(m)
     return {"model": f"ensemble ({config.ENSEMBLE_JUDGE} + {config.ENSEMBLE_LOCATOR})" + (" +rescue" if rescue else ""),
             "mode": "ensemble", "raw_response": merged_text,
@@ -259,7 +294,7 @@ def locator_needed(judge_rec: dict, recheck_rec: dict | None, code: str) -> bool
     import payload_finder
     import type_rules
     parsed, err = parsing.parse_detection_json(
-        combine_records(judge_rec, None, code, recheck_rec=recheck_rec)["raw_response"])
+        combine_records(judge_rec, None, code, recheck_rec=recheck_rec, line_fallback=False)["raw_response"])
     if err or not parsing.trojans_of(parsed):
         return True
     trig = parsing.map_code_to_lines(parsing.part_code(parsing.trojans_of(parsed)[0].get("trigger")), code.splitlines())

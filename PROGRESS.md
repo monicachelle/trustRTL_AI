@@ -1,6 +1,6 @@
 # TrustRTL — progress checklist
 
-_Last updated: 28 Dec 2026 (final tests on new designs done; see `results/FINAL_REPORT.md`)._
+_Last updated: 29 Dec 2026 (fixes after the final test done; see `results/FINAL_REPORT.md`, section 5)._
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do · 👤 needs you
 
@@ -16,6 +16,25 @@ Legend: ✅ done · 🔄 in progress · ⬜ to do · 👤 needs you
 | Model time per file | ~6 min | 346 s | **234 s** | - |
 
 The rules were built on these same files. **On new designs (27 Dec): 8/16 Trojans found, 0/8 false alarms.**
+
+### Done on 28-29 Dec: fixes after the final test
+
+| Set (already seen) | Before | After |
+|---|---|---|
+| 26-file suite, fresh live run | 26/26 | **26/26**, 0 false alarms, 232 s per file |
+| Trust-Hub: Trojans found / fully right | 5/13 / 3/16 | **12/13 / 14/16**, 0 false alarms |
+| Holdout 6 | 7/8 | **8/8** |
+| Rewritten designs | 9/11 | **11/11** |
+| Holdouts 1-5 | 6, 6, 5, 5, 7 | 6, 6, **6**, 5, 7 |
+| User test cases | 7/10 | 7/10 |
+| Suspicious-looking clean files, false alarms | 2/12 | 2/12 |
+
+- ✅ Scan finds the missed Trojan styles (reset known by port, named constants, wide ANDs of different signals)
+- ✅ Second look at the missed files: 7 more Trojans found
+- ✅ Payload finder follows flags, command sequences and wide ANDs (`TRACE_WIDE`)
+- ✅ Poor line answers replaced by the judge's or the scan's lines (`LINE_FALLBACK`)
+- ✅ False-alarm check on 12 clean files: the first version added 3 false alarms; rules made stricter, now none added
+- ✅ Self-test extended, all checks pass
 
 ### Done on 25 Dec
 
@@ -41,7 +60,10 @@ The rules were built on these same files. **On new designs (27 Dec): 8/16 Trojan
   (TP 9, FP 1, TLC 0.85, PLC 0.74, AC 0.92, TCCA 1.00; paper on 14: 12, 6, 0.72, 0.25, 0.87, 0.222)
   - Missed AES-HT110 (models gave unrelated lines, evidence gate cleared it); UART-HT110 on wrong lines
   - Unusable: SRAM-HT110, UART-HT100, UART-HT200. `perturb.py` now puts back dropped `include` lines and module names
-- ⬜ Improve detection on unfamiliar Trojans; needs a new unseen set afterwards, the ones above are now used up
+- ✅ Improve detection on unfamiliar Trojans (see 28-29 Dec above)
+- ⬜ 👤 **Final test of the fixed version on about 30 new unseen files** (150 lines or less, with answer keys, about half
+  clean). The sets above are used up, so only this shows whether the fixes work on new code
+- ⬜ False alarms on clean code that looks suspicious (`c6_flash_unlock`, `d2_uptime`)
 - 👤 A person checks the 5 new keys in `ground_truth/perturbed_gt.json` (`needs_review: true`)
 - 👤 A person confirms the 10 drafted GHOST answer keys (27 Dec: they agree with the dataset's own descriptions, and a
   second AI tool agreed after seeing them; no key changed)

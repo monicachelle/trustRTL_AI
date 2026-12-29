@@ -167,7 +167,8 @@ def run_recheck(client, it, findings, folder, overwrite):
     sha = hashlib.sha256(code.encode("utf-8")).hexdigest()
     if path.exists() and not overwrite:
         rec = json.loads(path.read_text(encoding="utf-8"))
-        if rec.get("prompt_revision") == prompts.RECHECK_REVISION and rec.get("source_sha256") == sha:
+        if (rec.get("prompt_revision") == prompts.RECHECK_REVISION and rec.get("source_sha256") == sha
+                and rec.get("findings") == json.loads(json.dumps(findings))):   # the question lists the findings
             return rec, False
     client.model = config.ENSEMBLE_JUDGE
     prompt = prompts.build_recheck_prompt(code, suspicion_scan.describe(findings),
@@ -214,7 +215,7 @@ def run_ensemble(client, its, overwrite, manifest, manifest_path, rescue=False, 
         import suspicion_scan
         rdir = ACC_DIR / (slug(config.ENSEMBLE_JUDGE) + "_recheck")
         todo = [(it, f) for it in its if it.id in judged and not ensemble.judge_says_trojan(judged[it.id])
-                for f in [suspicion_scan.scan(read_code(it.path))] if f]
+                for f in [suspicion_scan.recheck_findings(read_code(it.path))] if f]
         print(f"\nStage 1b: re-check {len(todo)} cleared files with suspicious structures (judge {config.ENSEMBLE_JUDGE})")
         for k, (it, f) in enumerate(todo, 1):
             print(f"[{k}/{len(todo)}] {it.id}: {', '.join(sorted({x[0] for x in f}))} ...", flush=True)

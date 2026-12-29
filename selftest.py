@@ -364,6 +364,70 @@ config.SKIP_LOCATOR = False
 check(ensemble.locator_needed(_judge([5, 7]), None, _code), "SKIP_LOCATOR=0 -> second model is always asked")
 config.SKIP_LOCATOR = True
 
+import type_behaviour
+_kinds = lambda c: {k for k, _, _ in suspicion_scan.scan(c)}
+def _sticky(clear):
+    return f"""module m(input clk, input sys_rst_l, input go, input [7:0] d, output reg [7:0] q);
+reg ena;
+always @(posedge clk or negedge sys_rst_l)
+  if (~sys_rst_l) ena <= 1'b0;
+  else if (go) ena <= 1'b1;
+{clear}
+always @(posedge clk)
+  if (ena) q <= 8'd0;
+  else q <= d;
+endmodule"""
+check("sticky_flag" in _kinds(_sticky("")), "scan: a flag that is only cleared by 'sys_rst_l' is found (reset known by port and name)")
+check("sticky_flag" not in _kinds(_sticky("  else if (d == 0) ena <= 1'b0;")), "scan: a flag that normal logic clears is not reported")
+check(payload_finder.find_payload(_sticky(""), [5])[0] == [8], "a flag set on the trigger line leads to the block it switches on")
+_wide = """module m(input clk, input [7:0] d, input [7:0] e, input [7:0] x, output [7:0] q);
+wire hit;
+assign hit = d[0] & ~d[1] & d[2] & d[3] & ~e[4] & d[5] & d[6] & d[7];
+assign q = hit ? 8'd0 : x;
+endmodule"""
+check("rare_and" in _kinds(_wide) and payload_finder.find_payload(_wide, [3])[0] == [4], "wide AND of single bits: found, and its payload traced")
+check("rare_and" not in _kinds(_wide.replace("e[4]", "d[4]")), "scan: an AND of the bits of one bus (address decoder) is not reported")
+check("rare_and" not in _kinds(_wide.replace(" & d[5] & d[6] & d[7]", "")), "scan: an AND of 5 bits is not reported")
+_side = """module m(input clk, input ctl, input [7:0] key, output reg [7:0] y, output reg [7:0] io);
+reg [7:0] k0;
+always @(posedge clk) begin
+  k0 <= key;
+  y <= y ^ k0;
+  if (ctl)
+    io <= k0;
+end
+endmodule"""
+check("side_copy" in _kinds(_side), "scan: an extra input that only copies an internal signal out is found")
+check("side_copy" not in _kinds(_side.replace("io <= k0", "io <= key")), "scan: loading an input port into an output register is not reported")
+check(not suspicion_scan.recheck_findings(_side), "a side copy alone gives line hints but does not trigger a re-check")
+_boot = """module m(input clk, input rst_n, input [7:0] a, output reg [7:0] y, output ready);
+reg [9:0] cnt;
+reg ok;
+always @(posedge clk or negedge rst_n) begin
+  if (!rst_n) begin
+    cnt <= 0;
+    ok <= 1'b0;
+  end else if (!ok) begin
+    cnt <= cnt + 1;
+    if (cnt == 10'd999)
+      ok <= 1'b1;
+  end
+end
+assign ready = ok;
+always @(posedge clk)
+  if (ok)
+    y <= a;
+endmodule
+"""
+check(not _kinds(_boot), "scan: a visible 'power-up finished' flag that only switches normal operation on is not reported")
+check("sticky_flag" in _kinds(_boot.replace("ready = ok", "ready = 1'b1")), "scan: the same flag is reported when it is hidden")
+check("sticky_flag" in _kinds(_boot.replace("    y <= a;", "    y <= 8'd0;\n  else\n    y <= a;")), "scan: ... or when it overrides normal operation")
+check(not payload_finder.is_reset("rst_bitCount", {"clk"}) and payload_finder.is_reset("i_rst_n", {"i_rst_n"}), "only input ports count as resets by a word in the name")
+_bad = json.loads(_judge([1])["raw_response"])
+check(ensemble.better_lines(_bad, None, _code)["trojans"][0].get("replaced_trigger") is not None, "unrelated trigger line -> the scan's lines are used")
+_good = json.loads(_judge([5, 7])["raw_response"])
+check(ensemble.better_lines(_good, None, _code) is _good, "trigger lines that lead to a payload are left alone")
+
 print("5. Icarus Verilog")
 if shutil.which(config.IVERILOG) is None:
     print("  SKIP  iverilog not found on PATH (only needed for perturbation checks)")

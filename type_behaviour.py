@@ -122,6 +122,12 @@ def _reaches(sig, edges, outputs, seen=None):
     return any(_reaches(d, edges, outputs, seen) for d in edges.get(sig, ()) if d not in seen)
 
 
+def _is_state(d, reg: str) -> bool:
+    """reg, or the register loaded from it, is the subject of a case statement (state / next_state)."""
+    subj = {m for l in d.lines for m in re.findall(rf"\bcase\s*\(\s*({tr.ID})\s*\)", l)}
+    return reg in subj or any(reg == rhs for s in subj for _, rhs in d.writes.get(s, []))
+
+
 def type_from_behaviour(code: str, payload_lines: list[int], trigger_lines: list[int]):
     """(type, reason) or (None, reason)."""
     d = pf._Design(code)
@@ -130,8 +136,10 @@ def type_from_behaviour(code: str, payload_lines: list[int], trigger_lines: list
     T = {n for n in trigger_lines if 1 <= n <= d.n}
     if not hidden:                                      # no traced state: counters/flags named in the trigger
         hidden = {x for n in T for x in tr._ids(lines[n - 1])} & d.counters
+    if not hidden and (fsm := pf.hidden_fsm(code, sorted(T), moves_too=True)):
+        hidden = {a[0] for n in fsm[0] if (a := d.assign(n))}
     control = {h for h in hidden if h in d.counters or
-               (d.writes.get(h) and all(tr.CONST.match(r) for _, r in d.writes[h]))}
+               (d.writes.get(h) and all(tr.CONST.match(r) or (h in d.one_bit and d.is_const(r)) for _, r in d.writes[h]))}
     P = [n for n in payload_lines if 1 <= n <= d.n]
     outputs = d.outputs
     all_edges = _flows(lines, set())
@@ -151,7 +159,7 @@ def type_from_behaviour(code: str, payload_lines: list[int], trigger_lines: list
 
     def carried(expr):
         expr = COMPARE.sub(" ", expr)
-        return tr._ids(expr) - control
+        return {x for x in tr._ids(expr) - control if not d.is_const(x)}      # HI, LO ... carry no data
 
     def leak(lhs, expr):
         """A value is routed to an output it never reaches in the design's normal logic."""
@@ -213,6 +221,8 @@ def type_from_behaviour(code: str, payload_lines: list[int], trigger_lines: list
             votes.setdefault(2, f"line {i}: {why}")
         elif tr._is_zero(rhs) or tr.forces_control(lhs, rhs, code):
             votes.setdefault(3, f"line {i}: '{lhs}' forced to a constant under the hidden condition")
+        elif lhs not in hidden and d.is_const(rhs) and _is_state(d, lhs):
+            votes.setdefault(3, f"line {i}: the design's own state machine '{lhs}' is forced to a state under the hidden condition")
         elif lhs not in hidden and _reaches(lhs, all_edges, outputs):
             votes.setdefault(1, f"line {i}: '{lhs}' computed differently under the hidden condition")
     for t in (2, 3, 1):

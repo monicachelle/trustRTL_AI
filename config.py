@@ -78,6 +78,12 @@ EVIDENCE_GATE = os.getenv("EVIDENCE_GATE", "1").strip() not in ("0", "false", "n
 # Ensemble only (speed): do not ask the locator when the judge's own trigger lines already lead to payload
 # lines by data flow and a type rule matches them (ensemble.locator_needed). SKIP_LOCATOR=0 always asks it.
 SKIP_LOCATOR = os.getenv("SKIP_LOCATOR", "1").strip() not in ("0", "false", "no", "off")
+# Payload finder: when the strict trace finds nothing, also follow flags set on a trigger line, hidden command
+# sequences and wide ANDs of single bits. TRACE_WIDE=0 turns it off.
+TRACE_WIDE = os.getenv("TRACE_WIDE", "1").strip() not in ("0", "false", "no", "off")
+# Ensemble only: when the reported trigger lines lead to no payload, use the judge's or the code scan's lines
+# instead if those do (ensemble.better_lines). LINE_FALLBACK=0 turns it off.
+LINE_FALLBACK = os.getenv("LINE_FALLBACK", "1").strip() not in ("0", "false", "no", "off")
 
 # ENSEMBLE MODE (NOT-IN-PAPER, --ensemble): two free local models in a cascade
 #   JUDGE decides whether a Trojan exists (qwen2.5-coder:7b rarely raises false alarms);
