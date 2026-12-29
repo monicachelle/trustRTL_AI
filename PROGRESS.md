@@ -1,6 +1,6 @@
 # TrustRTL — progress checklist
 
-_Last updated: 29 Dec 2026 (fixes after the final test done; see `results/FINAL_REPORT.md`, section 5)._
+_Last updated: 29 Dec 2026 (simulation check added; see `results/FINAL_REPORT.md`, sections 5 and 6)._
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do · 👤 needs you
 
@@ -35,6 +35,15 @@ The rules were built on these same files. **On new designs (27 Dec): 8/16 Trojan
 - ✅ Poor line answers replaced by the judge's or the scan's lines (`LINE_FALLBACK`)
 - ✅ False-alarm check on 12 clean files: the first version added 3 false alarms; rules made stricter, now none added
 - ✅ Self-test extended, all checks pass
+
+### Done on 29 Dec: two further ideas tested
+
+- ✅ **Simulation check** (`sim_scan.py`, on by default): 14 practice files, Trojans in the final answer **5/8 → 7/8**, false
+  alarms 2/6 → 2/6; older sets unchanged (26/26 on the suite), self-test passes. The practice files are not an unseen test
+- ❌ **Asking the judge to argue both sides**: cleared all 9 clean files but also 3 of 3 real Trojans → **removed**
+- ⬜ Evidence gate wrongly dropped one practice Trojan (`a04_gearbox`)
+- ⬜ 👤 Answer keys checked by a person
+- ⬜ 👤 One final test on about 30 new, unseen files (about half clean)
 
 ### Done on 25 Dec
 

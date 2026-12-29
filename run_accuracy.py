@@ -215,7 +215,7 @@ def run_ensemble(client, its, overwrite, manifest, manifest_path, rescue=False, 
         import suspicion_scan
         rdir = ACC_DIR / (slug(config.ENSEMBLE_JUDGE) + "_recheck")
         todo = [(it, f) for it in its if it.id in judged and not ensemble.judge_says_trojan(judged[it.id])
-                for f in [suspicion_scan.recheck_findings(read_code(it.path))] if f]
+                for f in [suspicion_scan.recheck_findings(read_code(it.path), [it.path.parent])] if f]
         print(f"\nStage 1b: re-check {len(todo)} cleared files with suspicious structures (judge {config.ENSEMBLE_JUDGE})")
         for k, (it, f) in enumerate(todo, 1):
             print(f"[{k}/{len(todo)}] {it.id}: {', '.join(sorted({x[0] for x in f}))} ...", flush=True)

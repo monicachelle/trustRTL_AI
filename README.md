@@ -22,7 +22,7 @@ may no longer be available.
 
 - Python 3.10 or newer
 - An LLM backend and model (Ollama is the default)
-- Icarus Verilog for perturbation and equivalence checking
+- Icarus Verilog for perturbation, equivalence checking and the simulation check
 
 ## Setup
 
@@ -105,7 +105,9 @@ Restart Ollama after `setx`. What `--ensemble` does, in order:
 2. **Re-check** (on by default): when the judge says "no" but
    `suspicion_scan.py` finds Trojan-shaped code, the judge is asked about those
    exact lines. Examples of such code: a magic value, a sticky flag, a counter
-   that is never cleared, or an FSM state with no exit.
+   that is never cleared, or an FSM state with no exit. If it finds nothing,
+   `sim_scan.py` simulates the file with random inputs and the judge is asked
+   about conditions that never happened.
 3. **Locator** (`llama3.1:8b`) gives trigger and payload lines for flagged
    files. With several files, all judge calls run first, then the judge is
    unloaded, so each model stays loaded only once. It is skipped for a file when
@@ -121,6 +123,7 @@ Restart Ollama after `setx`. What `--ensemble` does, in order:
 | Setting (`.env`) | Flag | Default | Meaning |
 |---|---|---|---|
 | `RECHECK` | `--no-recheck` | on | Targeted re-check of cleared but suspicious files |
+| `SIM_SCAN` | - | on | Also simulate cleared files with random inputs and re-check conditions that never happen (needs Icarus Verilog; skipped without it) |
 | `EVIDENCE_GATE` | - | on | Drop claims with no trigger evidence |
 | `PAYLOAD_FINDER` | - | on | Trace payload lines from the trigger |
 | `TYPE_RULES` | - | on | Data-flow / pattern Trojan type |

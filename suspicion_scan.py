@@ -24,6 +24,7 @@ Structures reported (kind, line numbers, short text):
 """
 import re
 
+import config
 import payload_finder as pf
 import type_rules as tr
 
@@ -47,9 +48,16 @@ def _literal_interesting(width: str, base: str, digits: str) -> bool:
 LINE_HINTS = {"side_copy"}
 
 
-def recheck_findings(code: str) -> list[tuple[str, list[int], str]]:
-    """The findings that are worth a targeted re-check."""
-    return [f for f in scan(code) if f[0] not in LINE_HINTS]
+def recheck_findings(code: str, include_dirs=()) -> list[tuple[str, list[int], str]]:
+    """The findings that are worth a targeted re-check: known Trojan shapes, else (config.SIM_SCAN)
+    conditions that never happened in a simulation with random inputs."""
+    out = [f for f in scan(code) if f[0] not in LINE_HINTS]
+    if not out and config.SIM_SCAN:
+        import sim_scan
+        lines = code.splitlines()
+        seen = sorted({ln for ln, _, _ in sim_scan.run(code, include_dirs)[0]})
+        out = [("never_active", [ln], lines[ln - 1].strip()) for ln in seen[:4]]
+    return out
 
 
 def _startup_flags(d) -> set:
@@ -197,6 +205,8 @@ def describe(findings) -> str:
                             "is altered whenever the counter reaches that value, whatever the inputs are doing",
             "rare_and": "a wire that is 1 only when many separate bits all have one exact value at the same time, "
                         "so it is almost never 1",
+            "never_active": "this condition never happened in a simulation with thousands of random inputs, so the "
+                            "logic behind it is almost never used",
             "side_copy": "an input that is used for nothing else copies an internal signal to an output",
             "trap_state": "a state machine state that is entered but never left (no input can bring it back)"}[k]
         out.append(f"- lines {', '.join(map(str, ln))}: {text}: {code}")

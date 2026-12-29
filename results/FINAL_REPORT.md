@@ -190,11 +190,46 @@ example an address decoder, a power-up sequencer, a flash unlock sequence and a 
 - When asked again about real Trojans, the judge said "Trojan" for all 7 Trust-Hub files. For clean files with a hint it
   said so for 1 of 5 with the final rules. It leans towards agreeing with a hint, so the scan has to be selective.
 
-## 6. Known limits
+## 6. Two further ideas tested (29 Dec 2026)
+
+**A. Simulation check - kept** (`sim_scan.py`, `SIM_SCAN`). A cleared file in which the code scan finds nothing is simulated
+with thousands of random inputs (Icarus Verilog). Conditions that never happen are shown to the judge for a second look.
+It does not need to know the Trojan style. Measured on 14 small practice files (8 Trojans in styles the scan was not
+taught, 6 clean files with rare conditions), one live run:
+
+| | Without the simulation check | **With it** |
+|---|---|---|
+| Trojan files with a hint | 0/8 | **5/8** |
+| Trojans in the final answer | 5/8 | **7/8** |
+| False alarms | 2/6 | 2/6 |
+| Trigger and payload lines both right | - | 3/8 |
+
+- The practice files were written by Claude, who also wrote the check, so this is NOT an unseen test.
+- Without the check the result follows from the same run: two Trojans were caught only through its hint.
+- The missing Trojan (`a04_gearbox`) was found by the judge and then wrongly dropped by the evidence gate.
+- Nothing changes on the older sets: the check adds no hint there. All of them, scored again with saved answers, give the
+  numbers of section 5, and the self-test passes.
+- Limits: the AES files are too slow to simulate, slow UART designs are not exercised enough, Trojans that are always
+  on have no quiet condition, and 3 of the 8 practice triggers were not found quiet.
+
+**B. Asking the judge to argue both sides - rejected and removed.** In the second look the judge had to give the best case for
+"normal" and for "Trojan" before deciding.
+
+| | Old question | Both sides |
+|---|---|---|
+| Clean files correctly cleared | 7/9 | 9/9 |
+| Real Trojans confirmed | 3/3 | **0/3** (UART-HT100, UART-HT110, ex3 lost) |
+
+It answered "normal" for all 12 files asked, so the clean files were not judged better, only everything was cleared. The run
+was cut off by a restart after 12 of 31 files; it was not resumed because 3 lost Trojans already break the rule for
+keeping a change.
+
+## 7. Known limits
 
 - The pipeline was tuned on the 26-file suite, so 26/26 shows that the known problems are fixed, not how it does on new
   designs. On new designs it found 8/16 Trojans (section 4), before the fixes of section 5.
-- **False alarms:** 0 on the clean files of the test sets, but 2 of 12 on clean files that look suspicious (section 5).
+- **False alarms:** 0 on the clean files of the test sets, but 2 of 12 on clean files that look suspicious (section 5)
+  and 2 of 6 on the clean practice files (section 6).
 - UART-HT100 and UART-HT110 are found only by the re-check; Qwen's first answer still says "no Trojan" for both. For
   UART-HT110 the scan flags a state with no exit, which is not the real reason the design is malicious.
 - One full live run per version; run-to-run variation and the effect of each part on its own were not measured.

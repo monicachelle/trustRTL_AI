@@ -78,6 +78,9 @@ EVIDENCE_GATE = os.getenv("EVIDENCE_GATE", "1").strip() not in ("0", "false", "n
 # Ensemble only (speed): do not ask the locator when the judge's own trigger lines already lead to payload
 # lines by data flow and a type rule matches them (ensemble.locator_needed). SKIP_LOCATOR=0 always asks it.
 SKIP_LOCATOR = os.getenv("SKIP_LOCATOR", "1").strip() not in ("0", "false", "no", "off")
+# Second look: also simulate a cleared file with random inputs and ask about conditions that never happen
+# (sim_scan.py, needs Icarus Verilog). SIM_SCAN=0 turns it off.
+SIM_SCAN = os.getenv("SIM_SCAN", "1").strip() not in ("0", "false", "no", "off")
 # Payload finder: when the strict trace finds nothing, also follow flags set on a trigger line, hidden command
 # sequences and wide ANDs of single bits. TRACE_WIDE=0 turns it off.
 TRACE_WIDE = os.getenv("TRACE_WIDE", "1").strip() not in ("0", "false", "no", "off")

@@ -439,6 +439,28 @@ else:
           .replace("endmodule", "reg lm, no;\nreg [7:0] op;\nalways @(posedge clk) begin\n if(!resetn) begin lm <= 0; no <= 0; end\n"
                                 " else begin lm <= lm ^ no; no <= ~no; end\nend\nalways @(posedge clk) begin\n if(!resetn) op <= 0;\n"
                                 " else if (lm) op <= op + 1;\nend\nendmodule"))
+    import sim_scan
+    _quiet = """module m(input clk, input rst, input [31:0] a, input [31:0] b, output reg [15:0] y);
+always @(posedge clk)
+  if (rst)
+    y <= 0;
+  else if (a == ~b)
+    y <= 16'd0;
+  else if (a > b)
+    y <= a;
+  else
+    y <= b;
+endmodule
+"""
+    _hits, _why = sim_scan.run(_quiet)
+    check([h[0] for h in _hits] == [5], f"simulation scan: only the never-active condition is reported ({[h[0] for h in _hits]}, {_why})")
+    check(sim_scan.run(_quiet) == (_hits, _why), "simulation scan: same answer every time")
+    check([f[0] for f in suspicion_scan.recheck_findings(_quiet)] == ["never_active"], "the simulation finding triggers a re-check")
+    check(not sim_scan.run(_quiet.replace("a == ~b", "a[1:0] == b[1:0]"))[0], "simulation scan: an ordinary condition is not reported")
+    check(not sim_scan.run("module broken(input a; endmodule")[0], "simulation scan: a file that does not compile gives no finding")
+    _old, config.SIM_SCAN = config.SIM_SCAN, False
+    check(not suspicion_scan.recheck_findings(_quiet), "SIM_SCAN=0 turns the simulation scan off")
+    config.SIM_SCAN = _old
     st, msg = equivalence.check(d, p)
     check(st == "PASS", f"Listing 7 perturbation of UART-HT200 -> {st} ({msg[:70]})")
     st, msg = equivalence.check(d, p.replace("cy ^ 8'hFF", "cy ^ 8'hFE"))
