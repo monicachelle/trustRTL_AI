@@ -127,9 +127,14 @@ def build_report(code: str, source: str, result, parsed, err, enhanced: bool = F
     n = len(f)
     verdict = (f"HARDWARE TROJAN DETECTED - {n} suspected Trojan{'s' if n != 1 else ''}" if n
                else "NO HARDWARE TROJAN DETECTED")
+    review = summary.get("needs_review") if n else None
+    if review:
+        verdict = "NEEDS HUMAN REVIEW - suspicious logic found, but no harm could be shown"
     sec = str(summary.get("overall_security", "")).strip().capitalize()
     out += ["", " 2. RESULT", SUB]
     out += _wrap("Verdict", "UNKNOWN (answer unreadable)" if err else verdict)
+    if review:
+        out += _wrap("Why review", f"{review}. Please check the lines in section 3 yourself.")
     out += _wrap("Security level", report.SECURITY_NAMES.get(sec, sec or "-"))
     out += _wrap("Model's count", summary.get("potential_trojans", "-"))
     out += _wrap("Reasoning", summary.get("security_justification", "-"))

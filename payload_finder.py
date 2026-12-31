@@ -214,7 +214,57 @@ def trace(code: str, trigger_lines: list[int]) -> tuple[list[int], str, set[str]
         wide = _trace(d, code, trigger_lines, True)
         if wide[0]:
             return wide
+    if not P and _config.TRACE_WIRE:
+        wire = follow_wire(d, set(trigger_lines))
+        if wire[0]:
+            return wire
     return P, why, S
+
+
+CONDITION = re.compile(r"[=!]=|<=?|>=?|&|\|\|")
+
+
+def condition_wires(d, nums) -> set[str]:
+    """One-bit internal wires that a given line computes from a condition ('wire hit = (a == ~b);')."""
+    out = set()
+    for n in nums:
+        if not 1 <= n <= d.n or n in d.headers or not re.match(r"(?:assign|wire|logic)\b", d.lines[n - 1]):
+            continue
+        a = d.assign(n)
+        if (a and a[0] in d.declared and a[0] not in d.outputs | d.inputs and CONDITION.search(a[1])
+                and not re.search(rf"\[[^\]]*\]\s*{re.escape(a[0])}\b", "\n".join(d.lines))):       # not a bus
+            out.add(a[0])
+    return out
+
+
+def one_bus_ands(code: str) -> set[str]:
+    """Wires that AND plain bits of a single signal: an ordinary address decoder, no sign of a hidden trigger."""
+    d = _Design(code)
+    return {w for w, (_, ls) in d.rare_and().items()
+            if len({b for n in ls for b in re.findall(rf"({tr.ID})\s*\[\s*\d+\s*\]", d.assign(n)[1])}) == 1}
+
+
+def follow_wire(d, nums) -> tuple[list[int], str, set[str]]:
+    """config.TRACE_WIRE: the trigger is a named one-bit condition without any stored state. The payload is then
+    whatever reads that wire: 'y <= x & ~hit', 'y <= hit ? a : b', or the branch of 'if (hit)' (for 'if (!hit)'
+    its else branch). Wires that only pass the condition on are followed."""
+    W = condition_wires(d, nums)
+    P, grew = set(), bool(W)
+    while grew:
+        grew = False
+        for i in range(1, d.n + 1):
+            if i in nums or i in P or i in d.reset or not d.reads(i) & W:
+                continue
+            more = condition_wires(d, [i]) - W
+            if more and i not in d.headers:
+                W |= more
+                grew = True
+            elif i in d.headers:
+                neg = re.search(rf"[!~]\s*\(?\s*(?:{'|'.join(map(re.escape, W))})\b", d.headers[i][0])
+                P |= {j for j in (d.else_body(i) if neg else d.headers[i][1]) if d.assign(j) and j not in d.reset}
+            else:
+                P.add(i)
+    return sorted(P), f"the lines that use the condition {sorted(W)}", W if P else set()
 
 
 MAGIC = re.compile(r"==\s*(\d+)\s*'\s*[sS]?[bBdDhHoO]\s*[0-9a-fA-F_]+")
@@ -229,7 +279,7 @@ def _trace(d, code: str, trigger_lines: list[int], wide: bool) -> tuple[list[int
     def state_like(reg, region, trigger_only=True):
         ws = d.writes.get(reg, [])
         if reg in d.counters:
-            return True
+            return not (_config.TRACE_WIRE and reg in d.outputs)     # a count shown on a port is not hidden
         if ws and all(tr.CONST.match(rhs) for _, rhs in ws):
             return True                                   # flag
         if ws and reg in d.one_bit and all(d.is_const(rhs) for _, rhs in ws):

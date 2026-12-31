@@ -75,6 +75,10 @@ RECHECK = os.getenv("RECHECK", "1").strip() not in ("0", "false", "no", "off")
 # is now the largest part of the time). Changes the prompt, so saved answers are not reused across it.
 CONCISE = os.getenv("CONCISE", "1").strip() not in ("0", "false", "no", "off")
 EVIDENCE_GATE = os.getenv("EVIDENCE_GATE", "1").strip() not in ("0", "false", "no", "off")
+# Ensemble only: answer "NEEDS HUMAN REVIEW" instead of "Trojan" when the models report one but the code shows no
+# leak, blocked operation or changed value (ensemble.needs_review). OFF by default: on saved and new answers it held
+# back 3 false alarms but also 3 real Trojans. HUMAN_REVIEW=1 turns it on.
+HUMAN_REVIEW = os.getenv("HUMAN_REVIEW", "0").strip() not in ("0", "false", "no", "off")
 # Ensemble only (speed): do not ask the locator when the judge's own trigger lines already lead to payload
 # lines by data flow and a type rule matches them (ensemble.locator_needed). SKIP_LOCATOR=0 always asks it.
 SKIP_LOCATOR = os.getenv("SKIP_LOCATOR", "1").strip() not in ("0", "false", "no", "off")
@@ -84,6 +88,9 @@ SIM_SCAN = os.getenv("SIM_SCAN", "1").strip() not in ("0", "false", "no", "off")
 # Payload finder: when the strict trace finds nothing, also follow flags set on a trigger line, hidden command
 # sequences and wide ANDs of single bits. TRACE_WIDE=0 turns it off.
 TRACE_WIDE = os.getenv("TRACE_WIDE", "1").strip() not in ("0", "false", "no", "off")
+# Payload finder: a trigger that is a named one-bit condition ('wire hit = a == ~b;') is followed to the lines
+# that use it. TRACE_WIRE=0 turns it off.
+TRACE_WIRE = os.getenv("TRACE_WIRE", "1").strip() not in ("0", "false", "no", "off")
 # Ensemble only: when the reported trigger lines lead to no payload, use the judge's or the code scan's lines
 # instead if those do (ensemble.better_lines). LINE_FALLBACK=0 turns it off.
 LINE_FALLBACK = os.getenv("LINE_FALLBACK", "1").strip() not in ("0", "false", "no", "off")

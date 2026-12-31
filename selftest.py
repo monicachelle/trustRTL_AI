@@ -428,6 +428,48 @@ check(ensemble.better_lines(_bad, None, _code)["trojans"][0].get("replaced_trigg
 _good = json.loads(_judge([5, 7])["raw_response"])
 check(ensemble.better_lines(_good, None, _code) is _good, "trigger lines that lead to a payload are left alone")
 
+_wire = """module m(input clk, input rst, input v, input [7:0] a, input [7:0] key, output reg q, output reg [7:0] y);
+wire odd = (&a[3:0]) & (^a);
+always @(posedge clk)
+  if (rst) begin
+    q <= 0;
+    y <= 0;
+  end else begin
+    q <= v & ~odd;
+    y <= a;
+  end
+endmodule
+"""
+check(payload_finder.find_payload(_wire, [2])[0] == [8], "a named one-bit condition is followed to the line that uses it")
+check(ensemble.has_evidence(_wire, json.loads(_judge([2])["raw_response"])), "evidence gate: such a condition counts as evidence")
+_bus = "module m(input [9:0] a, input [7:0] s, input [7:0] r, output [7:0] y);\nwire hit;\nassign hit = a[0] & a[1] & ~a[2] & a[3];\nassign y = hit ? s : r;\nendmodule\n"
+check(not ensemble.has_evidence(_bus, json.loads(_judge([3])["raw_response"])), "evidence gate: a plain address decoder does not")
+_ty = type_rules.apply(json.loads(_judge([2])["raw_response"]), _wire)["trojans"][0]
+check(_ty["type"].startswith("3"), f"type: a valid bit blocked by the condition is denial of service ({_ty['type']})")
+_neg = _wire.replace("    q <= v & ~odd;\n    y <= a;", "    if (!odd)\n      y <= a;\n    else\n      y <= key;")
+check(payload_finder.find_payload(_neg, [2])[0] == [11], "'if (!hit) normal; else ...' -> the else branch is the payload")
+_flag = """module up(input clk, input rst, output reg [7:0] n, output reg warm);
+always @(posedge clk)
+  if (rst) begin
+    n <= 0;
+    warm <= 0;
+  end else begin
+    n <= n + 1;
+    if (n == 8'd60)
+      warm <= 1'b1;
+  end
+endmodule
+"""
+check(not ensemble.combine_records(_judge([8]), None, _flag)["review"] or config.HUMAN_REVIEW, "the review answer is only given when it is turned on")
+_old, config.HUMAN_REVIEW = config.HUMAN_REVIEW, True
+_rec = ensemble.combine_records(_judge([8]), None, _flag)
+check(bool(_rec["review"]) and "needs_review" in json.loads(_rec["raw_response"])["summary"], "a condition that only raises a status output needs human review")
+check(not ensemble.combine_records(_judge([2]), None, _wire)["review"], "a condition that blocks a valid bit does not: it stays a Trojan")
+config.HUMAN_REVIEW = False
+check(not ensemble.combine_records(_judge([8]), None, _flag)["review"], "HUMAN_REVIEW=0 turns the review answer off")
+config.HUMAN_REVIEW = _old
+check("n" in type_rules._design_facts("n <= (n == 2'd3) ? n : n + 1'b1;")[2], "a counter that stops at its limit is recognised")
+
 print("5. Icarus Verilog")
 if shutil.which(config.IVERILOG) is None:
     print("  SKIP  iverilog not found on PATH (only needed for perturbation checks)")

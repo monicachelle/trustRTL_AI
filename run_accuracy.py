@@ -267,7 +267,7 @@ def run_ensemble(client, its, overwrite, manifest, manifest_path, rescue=False, 
         manifest["files"][it.id]["status"] = coverage["status"]
         save_coverage_manifest(manifest_path, manifest)
         g = grade(it, rec)
-        print(f"   {'FULL   ' if g['strict_correct'] else ('PARTIAL' if g['correct'] else 'WRONG  ')}  {g['verdict']}  "
+        print(f"   {'REVIEW ' if g['review'] else 'FULL   ' if g['strict_correct'] else ('PARTIAL' if g['correct'] else 'WRONG  ')}  {g['verdict']}  "
               f"(judge {'YES' if rec['judge_said_trojan'] else 'NO'}{', locator asked' if lrec else ''}"
               f"{', RESCUED' if rec.get('rescued') else ''}{', RE-CHECK: Trojan' if rec.get('rechecked') else ''}{', EVIDENCE GATE: cleared' if rec.get('evidence_gate_cleared') else ''})")
 
@@ -300,10 +300,14 @@ def grade(it, rec):
         correct = n_rep == 0
         verdict = "correctly said NO Trojan" if correct else f"false alarm ({n_rep} reported)"
         strict_correct = correct
+    review = rec.get("review")
+    if review:                          # undecided: neither a found Trojan nor a false alarm, and never "correct"
+        verdict = f"NEEDS HUMAN REVIEW ({verdict}) - {review}"
+        correct = strict_correct = False
     f = report.findings(parsed, fl) if parsed else []
     return {"id": it.id, "lines": it.lines, "band": band_of(it.lines), "infected": it.infected,
             "source": it.source, "correct": correct, "strict_correct": strict_correct,
-            "reported_trojan": n_rep > 0,
+            "reported_trojan": n_rep > 0 and not review, "review": review,
             "detected": detected, "fully_localized": fully_localized,
             "trigger_localized": trigger_localized, "payload_localized": payload_localized,
             "verdict": verdict, "false_alarms": a["ev"].fp, "type_correct": type_correct,
@@ -442,7 +446,8 @@ def main():
         binary_tp = sum(r["reported_trojan"] for r in inf)
         binary_fp = sum(r["reported_trojan"] for r in cl)
         binary_fn = len(inf) - binary_tp
-        binary_tn = len(cl) - binary_fp
+        review_inf, review_cl = sum(bool(r["review"]) for r in inf), sum(bool(r["review"]) for r in cl)
+        binary_tn = len(cl) - binary_fp - review_cl
         binary_precision = binary_tp / (binary_tp + binary_fp) if binary_tp + binary_fp else None
         binary_recall = binary_tp / (binary_tp + binary_fn) if binary_tp + binary_fn else None
         return {"n": len(sub), "correct": sum(r["correct"] for r in sub),
@@ -450,7 +455,7 @@ def main():
                 "inf_n": len(inf), "inf_ok": sum(r["correct"] for r in inf),
                 "inf_strict_ok": sum(r["strict_correct"] for r in inf),
                 "fully_localized": sum(r["fully_localized"] for r in inf),
-                "clean_n": len(cl), "clean_ok": sum(r["correct"] for r in cl),
+                "review_inf": review_inf, "review_clean": review_cl, "clean_n": len(cl), "clean_ok": sum(r["correct"] for r in cl),
                 "type_ok": sum(1 for r in inf if r["type_correct"]),
                 "detection_TP": binary_tp, "detection_FP": binary_fp,
                 "detection_FN": binary_fn, "detection_TN": binary_tn,
@@ -531,6 +536,9 @@ def main():
           f"FN={total['detection_FN']} TN={total['detection_TN']}; "
           f"precision={report.fmt(total['detection_precision'])}, "
           f"recall={report.fmt(total['detection_recall'])}, F1={report.fmt(total['detection_F1'])}")
+    if total["review_inf"] or total["review_clean"]:
+        print(f"NEEDS HUMAN REVIEW: {total['review_inf']} with a Trojan (counted as FN above), "
+              f"{total['review_clean']} clean (not counted as TN or FP)")
     if paper_comparison:
         pm = paper_comparison["metrics"]
         print(f"PAPER GHOST METRICS ({paper_comparison['designs_evaluated']}/14 designs): "

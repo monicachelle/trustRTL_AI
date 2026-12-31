@@ -1,6 +1,6 @@
 # TrustRTL — progress checklist
 
-_Last updated: 29 Dec 2026 (simulation check added; see `results/FINAL_REPORT.md`, sections 5 and 6)._
+_Last updated: 30 Dec 2026 (three more fixes; see `results/FINAL_REPORT.md`, section 7)._
 
 Legend: ✅ done · 🔄 in progress · ⬜ to do · 👤 needs you
 
@@ -41,7 +41,23 @@ The rules were built on these same files. **On new designs (27 Dec): 8/16 Trojan
 - ✅ **Simulation check** (`sim_scan.py`, on by default): 14 practice files, Trojans in the final answer **5/8 → 7/8**, false
   alarms 2/6 → 2/6; older sets unchanged (26/26 on the suite), self-test passes. The practice files are not an unseen test
 - ❌ **Asking the judge to argue both sides**: cleared all 9 clean files but also 3 of 3 real Trojans → **removed**
-- ⬜ Evidence gate wrongly dropped one practice Trojan (`a04_gearbox`)
+- ✅ Evidence gate wrongly dropped one practice Trojan (`a04_gearbox`): fixed, see below
+
+### Done on 29-30 Dec: three more fixes
+
+| | Before | After |
+|---|---|---|
+| 10 fresh files, both lines right | 2/5 | **4/5** |
+| 10 fresh files, fully right | 4/10 | **7/10** |
+| 10 fresh files, false alarms | 1/5 | 1/5 |
+| 14 practice files, Trojans found / fully right | 7/8 / 7/14 | **8/8 / 12/14** |
+| 26-file suite, fresh live run | 26/26 | **26/26**, 0 false alarms, 224 s per file |
+| All other sets | - | unchanged |
+
+- ✅ Evidence gate accepts a named one-bit condition as evidence
+- ✅ Payload finder follows a condition wire (`TRACE_WIRE`)
+- ❌ "Needs human review" answer: holds back 3 false alarms but also 3 real Trojans → built, **off by default** (`HUMAN_REVIEW=1`)
+- ⬜ False alarms on tricky clean code: still 5 of 23 files
 - ⬜ 👤 Answer keys checked by a person
 - ⬜ 👤 One final test on about 30 new, unseen files (about half clean)
 
@@ -72,7 +88,7 @@ The rules were built on these same files. **On new designs (27 Dec): 8/16 Trojan
 - ✅ Improve detection on unfamiliar Trojans (see 28-29 Dec above)
 - ⬜ 👤 **Final test of the fixed version on about 30 new unseen files** (150 lines or less, with answer keys, about half
   clean). The sets above are used up, so only this shows whether the fixes work on new code
-- ⬜ False alarms on clean code that looks suspicious (`c6_flash_unlock`, `d2_uptime`)
+- ⬜ False alarms on clean code that looks suspicious (`c6_flash_unlock`, `d2_uptime`, `b02_sat_mult`, `b03_tag_match`, `f04_div_zero`)
 - 👤 A person checks the 5 new keys in `ground_truth/perturbed_gt.json` (`needs_review: true`)
 - 👤 A person confirms the 10 drafted GHOST answer keys (27 Dec: they agree with the dataset's own descriptions, and a
   second AI tool agreed after seeing them; no key changed)

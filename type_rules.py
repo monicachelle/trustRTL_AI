@@ -107,6 +107,8 @@ def _design_facts(code: str):
             if ids and not re.search(r"\binput\b|\binout\b", item):
                 outputs.add(ids[-1])
     counters = {m.group(1) for m in re.finditer(rf"(?<![\w$.])({ID})\s*(?:\[[^\]]*\])?\s*<?=\s*\1\s*[+-]", text)}
+    # a counter that stops at its limit: 'n <= (n == 3) ? n : n + 1;'
+    counters |= {m.group(1) for m in re.finditer(rf"(?<![\w$.])({ID})\s*<=\s*[^;?]*\b\1\b[^;?]*\?[^;]*\b\1\s*[+-]\s*\d", text)}
     loop_vars = {v for decl in re.findall(r"\b(?:integer|genvar)\b([^;]*);", text) for v in re.findall(ID, decl)}
     loop_vars |= set(re.findall(rf"\bfor\s*\(\s*({ID})\s*=", text))
     counters -= loop_vars                      # 'for (i = 0; ...; i = i + 1)' is a loop index, not hidden state

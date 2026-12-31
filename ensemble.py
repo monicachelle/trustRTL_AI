@@ -172,7 +172,7 @@ def from_recheck(reason: str, lines: list[int], findings: list, code: str) -> di
                          "payload": {"category": "-", "lines": []}}]}
 
 
-def better_lines(parsed: dict, judge_parsed: dict | None, code: str) -> dict:
+def better_lines(parsed: dict, judge_parsed: dict | None, code: str, findings=()) -> dict:
     """config.LINE_FALLBACK: when no payload follows from the trigger lines in the answer (the models pointed
     at unrelated code), try the judge's own lines, then the lines of each scan finding, and use the first
     that lead to a payload by data flow. The answer is unchanged if none does."""
@@ -189,6 +189,7 @@ def better_lines(parsed: dict, judge_parsed: dict | None, code: str) -> dict:
     jt = parsing.trojans_of(judge_parsed) if judge_parsed else []
     cands = [("judge", parsing.map_code_to_lines(parsing.part_code(jt[0].get("trigger")), fl))] if jt else []
     cands += [(f"scan: {kind}", ls) for kind, ls, _ in suspicion_scan.scan(code)]
+    cands += [(f"scan: {f[0]}", f[1]) for f in findings]
     for source, nums in cands:
         if leads(nums):
             out = copy.deepcopy(parsed)
@@ -229,7 +230,7 @@ def has_evidence(code: str, *parsed) -> bool:
     for n in tl:
         if _COND.search(re.sub(r"<=\s", " ", L[n - 1].split("//")[0])):
             return True
-    if tl and pf.trace(code, sorted(tl))[2]:
+    if tl and pf.trace(code, sorted(tl))[2] - pf.one_bus_ands(code):
         return True
     return bool(suspicion_scan.scan(code))
 
@@ -237,6 +238,30 @@ def has_evidence(code: str, *parsed) -> bool:
 def _cleared(reason: str) -> dict:
     return {"summary": {"potential_trojans": 0, "overall_security": "High",
                         "security_justification": "[EVIDENCE GATE] " + reason}, "trojans": []}
+
+
+def needs_review(parsed: dict | None, code: str) -> str | None:
+    """config.HUMAN_REVIEW: the models report a Trojan, but the CODE shows no harm. Returns the reason, or None when
+    the answer stands. Two cases, both decided from the final payload lines:
+      1. no type rule applies: no leak, no blocked operation and no changed value could be traced;
+      2. the condition only raises a one-bit status output ('warmed_up <= 1') that nothing else drives. A
+         harmless status flag and a Trojan that raises an alarm look the same, so a person has to decide."""
+    import payload_finder as pf
+    import type_rules
+    ts = parsing.trojans_of(type_rules.apply(parsed, code)) if parsed else []
+    if not ts:
+        return None
+    t = ts[0]
+    if not t.get("type_rule", "").startswith("["):
+        return "the code analysis could not trace a leak, a blocked operation or a changed value"
+    d = pf._Design(code)
+    P = parsing.map_code_to_lines(parsing.part_code(t.get("payload")), d.raw)
+    P = {j for n in P for j in ([n] if n not in d.headers else [n] + d.headers[n][1]) if j not in d.reset}
+    eff = [a for j in sorted(P) if (a := d.assign(j)) and a[0] not in d.counters]
+    if eff and all(o in d.outputs and o in d.one_bit and d.is_const(r) and len({w for _, w in d.writes[o]}) == 1
+                   for o, r in eff):
+        return f"the condition only raises the status output {sorted({o for o, _ in eff})}, which may be intended"
+    return None
 
 
 def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None = None,
@@ -259,7 +284,7 @@ def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None 
         m.pop("_format", None)
         rechecked = True
         if line_fallback:
-            m = better_lines(m, None, code)
+            m = better_lines(m, None, code, (recheck_rec or {}).get("findings") or [])
         merged_text = json.dumps(m)
     else:
         m = merge(jp, lp, code, rescue)
@@ -273,6 +298,13 @@ def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None 
         if line_fallback and code is not None and parsing.trojans_of(m):
             m = better_lines(m, jp, code)
         merged_text = json.dumps(m)
+    review = None
+    if config.HUMAN_REVIEW and code is not None and not je:
+        m = json.loads(merged_text)
+        review = needs_review(m, code)
+        if review:
+            m["summary"] = {**(m.get("summary") if isinstance(m.get("summary"), dict) else {}), "needs_review": review}
+            merged_text = json.dumps(m)
     return {"model": f"ensemble ({config.ENSEMBLE_JUDGE} + {config.ENSEMBLE_LOCATOR})" + (" +rescue" if rescue else ""),
             "mode": "ensemble", "raw_response": merged_text,
             # needed so run_accuracy can recognise and reuse this record when a run is resumed
@@ -281,7 +313,7 @@ def combine_records(judge_rec: dict, locator_rec: dict | None, code: str | None 
             "latency_s": (judge_rec.get("latency_s") or 0) + ((locator_rec or {}).get("latency_s") or 0),
             "prompt_tokens": judge_rec.get("prompt_tokens"), "completion_tokens": judge_rec.get("completion_tokens"),
             "judge_said_trojan": bool(parsing.trojans_of(jp)), "locator_used": locator_rec is not None,
-            "rescued": rescued, "rechecked": rechecked, "evidence_gate_cleared": gated,
+            "rescued": rescued, "rechecked": rechecked, "evidence_gate_cleared": gated, "review": review,
             "recheck_said_trojan": re_yes if recheck_rec else None}
 
 

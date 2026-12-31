@@ -1,4 +1,4 @@
-# TrustRTL - final results (29 Dec 2026)
+# TrustRTL - final results (30 Dec 2026)
 
 Pipeline: `--ensemble` (Qwen2.5-Coder 7B judges, Llama 3.1 8B locates, then code checks), CPU laptop.
 Paper: TrojanWhisper, Llama 3.1 70B.
@@ -6,6 +6,7 @@ Paper: TrojanWhisper, Llama 3.1 70B.
 **In short:** 26/26 on the files the rules were built on, but only **8/16 Trojans found on new designs** (section 4),
 with no false alarms on 8 new clean files. After fixes made on those designs (28-29 Dec, section 5) the same files give
 15/16, but they are **no longer new**, and clean code that looks suspicious still causes false alarms (2 of 12 files).
+Three more fixes on 29-30 Dec (section 7) mainly improve the reported lines and the speed, not the false alarms.
 A new unseen set is needed to know how the fixed version does on new code.
 
 ## 1. Main results
@@ -224,12 +225,55 @@ It answered "normal" for all 12 files asked, so the clean files were not judged 
 was cut off by a restart after 12 of 31 files; it was not resumed because 3 lost Trojans already break the rule for
 keeping a change.
 
-## 7. Known limits
+## 7. Three more fixes (29-30 Dec 2026)
+
+| Fix | Result | Decision |
+|---|---|---|
+| 1. The evidence gate no longer drops a claim whose trigger is a named one-bit condition | `a04_gearbox` is found again; no new false alarm | kept |
+| 2. New answer "NEEDS HUMAN REVIEW" when the code checks can show no harm | holds back 3 false alarms, but also 3 real Trojans | **off by default** (`HUMAN_REVIEW=1` turns it on) |
+| 3. The payload finder follows a condition wire to the lines it changes (`TRACE_WIRE`) | both lines right on the practice files 3/8 -> 8/8 | kept |
+
+**Ten fresh small files** (5 Trojans, 5 tricky clean), written after the code was frozen. Same first answers, old code
+(commit `90e5f83`) against the final code:
+
+| | Old code | **Final code** |
+|---|---|---|
+| Trojans found | 5/5 | 5/5 |
+| Trigger and payload lines both right | 2/5 | **4/5** |
+| False alarms | 1/5 | 1/5 (`f04_div_zero`) |
+| Fully right | 4/10 | **7/10** |
+| Model time per file | 170 s | **121 s** (Llama is needed less often) |
+
+Claude wrote both these files and the code, so this is a fairer check than the practice files, but NOT an unseen test. The
+live run had the review answer on; it moved one real Trojan (`e04_dac_hold`) to review. The final numbers are the same model
+answers scored with it off. Still wrong: `e04_dac_hold` (trigger line), `e05_irq_mask` (type 1 instead of 3), `f04_div_zero`
+(a fixed result for division by zero is taken for a forced output).
+
+**All other sets, old code against the final code**
+
+| Set | Old | **Final** | How measured |
+|---|---|---|---|
+| 26-file suite, fully right | 26/26 | **26/26**, 0 false alarms, 224 s per file | fresh live run, 30 Dec |
+| GHOST 14: TP / FP / TLC / PLC / AC / TCCA | 14 / 0 / 0.95 / 0.88 / 0.93 / 1.00 | same | same run |
+| Practice files (section 6), Trojans found | 7/8 | **8/8** | fresh live run, 30 Dec |
+| Practice files, both lines right | 3/8 | **8/8** | same |
+| Practice files, false alarms | 2/6 | 2/6 | same, scored with the review answer off |
+| Practice files, fully right | 7/14 | **12/14** | same |
+| Suspicious-looking clean files, false alarms | 2/12 | 2/12 | saved answers |
+| Holdouts 1-6, fully right | 38/40 | 38/40 | saved answers |
+| Trust-Hub, fully right | 14/16 | 14/16 | saved answers |
+| Rewritten designs, fully right | 11/11 | 11/11 | saved answers |
+| User test cases, fully right | 7/10 | 7/10 | saved answers |
+
+The practice files were used to write the fixes, so 8/8 there is not a fair estimate; the ten fresh files are closer.
+False alarms did not improve: 5 of the 23 tricky clean files (12 + 6 + 5) are still called Trojans.
+
+## 8. Known limits
 
 - The pipeline was tuned on the 26-file suite, so 26/26 shows that the known problems are fixed, not how it does on new
   designs. On new designs it found 8/16 Trojans (section 4), before the fixes of section 5.
-- **False alarms:** 0 on the clean files of the test sets, but 2 of 12 on clean files that look suspicious (section 5)
-  and 2 of 6 on the clean practice files (section 6).
+- **False alarms:** 0 on the clean files of the test sets, but 5 of 23 on clean files written to look suspicious
+  (sections 5 to 7). This is the main open weakness.
 - UART-HT100 and UART-HT110 are found only by the re-check; Qwen's first answer still says "no Trojan" for both. For
   UART-HT110 the scan flags a state with no exit, which is not the real reason the design is malicious.
 - One full live run per version; run-to-run variation and the effect of each part on its own were not measured.

@@ -130,6 +130,8 @@ Restart Ollama after `setx`. What `--ensemble` does, in order:
 | `CONCISE` | - | on | Shorter free-text answers (same accuracy on holdouts 1–3, fewer tokens) |
 | `TRACE_WIDE` | - | on | Payload finder also follows hidden flags, command sequences and wide ANDs |
 | `LINE_FALLBACK` | - | on | If the reported lines lead to no payload, try the judge's or the scan's lines |
+| `TRACE_WIRE` | - | on | Payload finder also follows a one-bit condition wire to the lines it changes |
+| `HUMAN_REVIEW` | - | off | Answer "NEEDS HUMAN REVIEW" instead of "Trojan" when the code checks can show no harm (fewer false alarms, but some real Trojans land there too) |
 | `SKIP_LOCATOR` | - | on | Do not ask the locator when the judge's answer is already complete (faster) |
 | - | `--rescue` | off | Also ask the locator about cleared files |
 

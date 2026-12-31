@@ -140,6 +140,7 @@ def type_from_behaviour(code: str, payload_lines: list[int], trigger_lines: list
         hidden = {a[0] for n in fsm[0] if (a := d.assign(n))}
     control = {h for h in hidden if h in d.counters or
                (d.writes.get(h) and all(tr.CONST.match(r) or (h in d.one_bit and d.is_const(r)) for _, r in d.writes[h]))}
+    control |= hidden & pf.condition_wires(d, range(1, d.n + 1))
     P = [n for n in payload_lines if 1 <= n <= d.n]
     outputs = d.outputs
     all_edges = _flows(lines, set())
